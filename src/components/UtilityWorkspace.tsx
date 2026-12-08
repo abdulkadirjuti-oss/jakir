@@ -15,9 +15,9 @@ import {
   X,
   Youtube,
 } from 'lucide-react';
-import type { Language, MonetizationSettings } from '../types';
+import type { AdUnit, Language, MonetizationSettings } from '../types';
 import { COPY } from '../i18n';
-import { AdSlotRenderer } from './AdSlotRenderer';
+import { AdZoneStack } from './AdSlotRenderer';
 import { ImageCompressorTool } from './tools/ImageCompressorTool';
 import { PdfStudioTool } from './tools/PdfStudioTool';
 import { VideoToolsPanel } from './tools/VideoToolsPanel';
@@ -165,6 +165,7 @@ interface UtilityWorkspaceProps {
   isDark: boolean;
   onToggleDark: () => void;
   monetization: MonetizationSettings;
+  adUnits: AdUnit[];
   activeTool: ActiveToolId;
   onSelectTool: (tool: ActiveToolId) => void;
 }
@@ -175,6 +176,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
   isDark,
   onToggleDark,
   monetization,
+  adUnits,
   activeTool,
   onSelectTool,
 }) => {
@@ -207,8 +209,11 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
 
   const handleRequestDownload = (blob: Blob, filename: string, label: string) => {
     const preSlot = monetization.slots.pre_download_modal;
+    const hasPreUnit = adUnits.some(
+      (u) => u.enabled && u.placement === 'pre_download_modal'
+    );
     const waitSec = monetization.preDownloadCountdownSec;
-    if (preSlot.mode !== 'off' && waitSec > 0) {
+    if ((preSlot.mode !== 'off' || hasPreUnit) && waitSec > 0) {
       setPendingBlobDownload({ blob, filename, label });
       setCountdown(waitSec);
       return;
@@ -406,24 +411,40 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
             )}
           </aside>
 
-          {monetization.slots.sidebar_skyscraper.mode !== 'off' && (
-            <AdSlotRenderer slot={monetization.slots.sidebar_skyscraper} />
-          )}
+          <AdZoneStack
+            zone="sidebar_skyscraper"
+            legacySlot={monetization.slots.sidebar_skyscraper}
+            adUnits={adUnits}
+          />
         </div>
 
         {/* Active Tool Canvas */}
         <div className="space-y-5 lg:col-span-9">
-          {monetization.slots.tool_top_banner.mode !== 'off' && (
-            <AdSlotRenderer slot={monetization.slots.tool_top_banner} compact />
-          )}
+          <AdZoneStack
+            zone="tool_top_banner"
+            legacySlot={monetization.slots.tool_top_banner}
+            adUnits={adUnits}
+            compact
+          />
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 dark:border-slate-800 dark:bg-slate-900">
             {renderActiveTool()}
           </div>
 
-          {monetization.slots.in_feed_native.mode !== 'off' && (
-            <AdSlotRenderer slot={monetization.slots.in_feed_native} />
-          )}
+          <AdZoneStack
+            zone="in_feed_native"
+            legacySlot={monetization.slots.in_feed_native}
+            adUnits={adUnits}
+          />
+
+          {/* Mobile visibility for sidebar ads when targeted to all/mobile */}
+          <div className="lg:hidden">
+            <AdZoneStack
+              zone="sidebar_skyscraper"
+              legacySlot={monetization.slots.sidebar_skyscraper}
+              adUnits={adUnits}
+            />
+          </div>
         </div>
       </div>
 
@@ -451,7 +472,12 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
             </p>
 
             <div className="mt-4">
-              <AdSlotRenderer slot={monetization.slots.pre_download_modal} compact />
+              <AdZoneStack
+                zone="pre_download_modal"
+                legacySlot={monetization.slots.pre_download_modal}
+                adUnits={adUnits}
+                compact
+              />
             </div>
 
             <div className="mt-5 flex items-center justify-between gap-3">

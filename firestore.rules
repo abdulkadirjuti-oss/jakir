@@ -63,7 +63,7 @@ service cloud.firestore {
         && slot.name is string && slot.name.size() >= 1 && slot.name.size() <= 100
         && slot.dimensions is string && slot.dimensions.size() >= 1 && slot.dimensions.size() <= 100
         && slot.mode in ['adsterra', 'sponsor', 'adsense', 'custom', 'off']
-        && slot.frameHeightPx is number && slot.frameHeightPx >= 50 && slot.frameHeightPx <= 650
+        && slot.frameHeightPx is number && slot.frameHeightPx >= 50 && slot.frameHeightPx <= 1200
         && slot.sponsorTitle is string && slot.sponsorTitle.size() <= 200
         && slot.sponsorSubtitle is string && slot.sponsorSubtitle.size() <= 400
         && slot.sponsorCta is string && slot.sponsorCta.size() <= 60
@@ -71,7 +71,7 @@ service cloud.firestore {
         && slot.sponsorImageUrl is string && slot.sponsorImageUrl.size() <= 1000
         && slot.adsenseClient is string && slot.adsenseClient.size() <= 64
         && slot.adsenseSlot is string && slot.adsenseSlot.size() <= 64
-        && slot.customHtml is string && slot.customHtml.size() <= 8000;
+        && slot.customHtml is string && slot.customHtml.size() <= 20000;
     }
 
     function isValidSiteAdsConfig(data) {
@@ -99,9 +99,9 @@ service cloud.firestore {
         && data.preDownloadCountdownSec >= 0
         && data.preDownloadCountdownSec <= 15
         && data.socialBarEnabled is bool
-        && data.socialBarCode is string && data.socialBarCode.size() <= 8000
+        && data.socialBarCode is string && data.socialBarCode.size() <= 20000
         && data.popunderEnabled is bool
-        && data.popunderCode is string && data.popunderCode.size() <= 8000
+        && data.popunderCode is string && data.popunderCode.size() <= 20000
         && data.slots is map
         && data.slots.keys().hasAll([
           'top_leaderboard',
@@ -131,6 +131,95 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidAdUnit(data) {
+      return data.keys().hasAll([
+          'id',
+          'isPublic',
+          'name',
+          'adType',
+          'placement',
+          'deviceTarget',
+          'enabled',
+          'autoHeight',
+          'heightPx',
+          'code',
+          'targetUrl',
+          'imageUrl',
+          'title',
+          'subtitle',
+          'ctaText',
+          'adsenseClient',
+          'adsenseSlot',
+          'sortOrder',
+          'createdBy',
+          'createdAt',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'isPublic',
+          'name',
+          'adType',
+          'placement',
+          'deviceTarget',
+          'enabled',
+          'autoHeight',
+          'heightPx',
+          'code',
+          'targetUrl',
+          'imageUrl',
+          'title',
+          'subtitle',
+          'ctaText',
+          'adsenseClient',
+          'adsenseSlot',
+          'sortOrder',
+          'createdBy',
+          'createdAt',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.isPublic is bool
+        && data.isPublic == true
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.adType in [
+          'adsterra_banner',
+          'adsterra_native',
+          'adsterra_direct_link',
+          'adsterra_social_bar',
+          'adsterra_popunder',
+          'adsense',
+          'sponsor',
+          'custom_html'
+        ]
+        && data.placement in [
+          'top_leaderboard',
+          'tool_top_banner',
+          'sidebar_skyscraper',
+          'in_feed_native',
+          'pre_download_modal',
+          'footer_rectangle',
+          'global_overlay'
+        ]
+        && data.deviceTarget in ['all', 'desktop', 'mobile']
+        && data.enabled is bool
+        && data.autoHeight is bool
+        && data.heightPx is number && data.heightPx >= 50 && data.heightPx <= 1200
+        && data.code is string && data.code.size() <= 20000
+        && data.targetUrl is string && data.targetUrl.size() <= 1000
+        && data.imageUrl is string && data.imageUrl.size() <= 1000
+        && data.title is string && data.title.size() <= 200
+        && data.subtitle is string && data.subtitle.size() <= 400
+        && data.ctaText is string && data.ctaText.size() <= 60
+        && data.adsenseClient is string && data.adsenseClient.size() <= 64
+        && data.adsenseSlot is string && data.adsenseSlot.size() <= 64
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.createdBy is string && data.createdBy.size() <= 120
+        && data.updatedBy is string && data.updatedBy.size() <= 120;
+    }
+
     match /site_config/{configId} {
       allow get: if isValidId(configId) && configId == 'ads';
       allow list: if false;
@@ -150,6 +239,49 @@ service cloud.firestore {
           'updatedAt'
         ]);
       allow delete: if false;
+    }
+
+    match /ad_units/{unitId} {
+      allow get: if isValidId(unitId) && (existing().isPublic == true || isAdmin());
+      allow list: if existing().isPublic == true || isAdmin();
+      allow create: if isValidId(unitId)
+        && isAdmin()
+        && isValidAdUnit(incoming())
+        && incoming().id == unitId
+        && incoming().createdBy == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedBy == request.auth.token.email
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(unitId)
+        && isAdmin()
+        && isValidAdUnit(incoming())
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.token.email
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'isPublic',
+          'name',
+          'adType',
+          'placement',
+          'deviceTarget',
+          'enabled',
+          'autoHeight',
+          'heightPx',
+          'code',
+          'targetUrl',
+          'imageUrl',
+          'title',
+          'subtitle',
+          'ctaText',
+          'adsenseClient',
+          'adsenseSlot',
+          'sortOrder',
+          'updatedBy',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(unitId) && isAdmin();
     }
 
     match /test/{docId} {

@@ -1,16 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import { signInWithPopup, signOut, type User } from 'firebase/auth';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import {
+  deleteDoc,
+  doc,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore';
 import {
   Check,
   Copy,
+  Edit3,
   Loader2,
   Lock,
   LogOut,
+  Plus,
+  Power,
   PowerOff,
   RotateCcw,
   Save,
   ShieldAlert,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -23,7 +33,17 @@ import {
 } from '../firebase';
 import { COPY } from '../i18n';
 import { DEFAULT_MONETIZATION } from '../defaultMonetization';
-import type { AdSlotConfig, AdSlotId, AdSlotMode, Language, MonetizationSettings } from '../types';
+import type {
+  AdDeviceTarget,
+  AdPlacementZone,
+  AdSlotConfig,
+  AdSlotId,
+  AdSlotMode,
+  AdUnit,
+  AdUnitType,
+  Language,
+  MonetizationSettings,
+} from '../types';
 
 interface AdminPanelModalProps {
   isOpen: boolean;
@@ -31,6 +51,7 @@ interface AdminPanelModalProps {
   user: User | null;
   lang: Language;
   currentSettings: MonetizationSettings;
+  adUnits: AdUnit[];
 }
 
 const SLOT_ORDER: AdSlotId[] = [
@@ -43,13 +64,76 @@ const SLOT_ORDER: AdSlotId[] = [
 ];
 
 const ADSTERRA_HEIGHT_PRESETS = [
-  { label: '728×90 Leaderboard', height: 90 },
-  { label: '320×50 Mobile Banner', height: 50 },
-  { label: '468×60 Classic Banner', height: 60 },
-  { label: '300×250 Rectangle', height: 250 },
-  { label: 'Native Banner (220px)', height: 220 },
-  { label: '160×600 Skyscraper', height: 600 },
+  { label: '728×90', height: 90 },
+  { label: '320×50', height: 50 },
+  { label: '468×60', height: 60 },
+  { label: '300×250', height: 250 },
+  { label: 'Native', height: 260 },
+  { label: '160×600', height: 600 },
 ] as const;
+
+const AD_TYPE_OPTIONS: Array<{ value: AdUnitType; labelEn: string; labelBn: string }> = [
+  { value: 'adsterra_banner', labelEn: 'Adsterra Banner (728×90 / 300×250 / 160×600 / 320×50)', labelBn: 'Adsterra ব্যানার (728×90 / 300×250 / 160×600)' },
+  { value: 'adsterra_native', labelEn: 'Adsterra Native Banner (Auto-expanding Grid)', labelBn: 'Adsterra নেটিভ ব্যানার (অটো-হাইট)' },
+  { value: 'adsterra_direct_link', labelEn: 'Adsterra Direct Link / Smartlink Offer', labelBn: 'Adsterra ডাইরেক্ট লিঙ্ক / স্মার্টলিঙ্ক' },
+  { value: 'adsterra_social_bar', labelEn: 'Adsterra Social Bar (Floating Widget)', labelBn: 'Adsterra সোশ্যাল বার (ফ্লোটিং)' },
+  { value: 'adsterra_popunder', labelEn: 'Adsterra Popunder Script', labelBn: 'Adsterra পপ-আন্ডার স্ক্রিপ্ট' },
+  { value: 'adsense', labelEn: 'Google AdSense Unit', labelBn: 'Google AdSense ইউনিট' },
+  { value: 'sponsor', labelEn: 'Direct Sponsor / Affiliate Banner', labelBn: 'সরাসরি স্পন্সর / অ্যাফিলিয়েট ব্যানার' },
+  { value: 'custom_html', labelEn: 'Custom HTML / Other Network (Monetag / HilltopAds)', labelBn: 'কাস্টম HTML / অন্যান্য নেটওয়ার্ক' },
+];
+
+const PLACEMENT_OPTIONS: Array<{ value: AdPlacementZone; labelEn: string; labelBn: string }> = [
+  { value: 'top_leaderboard', labelEn: '1. Top of Website (Header)', labelBn: '১. ওয়েবসাইটের একদম উপরে' },
+  { value: 'tool_top_banner', labelEn: '2. Above Tool Content', labelBn: '২. টুলের ঠিক উপরে' },
+  { value: 'sidebar_skyscraper', labelEn: '3. Sidebar (Desktop + Mobile Flow)', labelBn: '৩. সাইডবার (টুল লিস্টের নিচে)' },
+  { value: 'in_feed_native', labelEn: '4. Below Tool Content', labelBn: '৪. টুলের ফলাফলের নিচে' },
+  { value: 'pre_download_modal', labelEn: '5. Pre-Download Modal (Before Save)', labelBn: '৫. ফাইল ডাউনলোডের আগে পপ-আপ' },
+  { value: 'footer_rectangle', labelEn: '6. Bottom / Above Footer', labelBn: '৬. পেইজের নিচে (ফুটারের আগে)' },
+  { value: 'global_overlay', labelEn: '7. Global Sitewide (Social Bar / Popunder)', labelBn: '৭. পুরো সাইটে ভাসমান (Social Bar / Popunder)' },
+];
+
+interface UnitFormState {
+  editingId: string | null;
+  name: string;
+  adType: AdUnitType;
+  placement: AdPlacementZone;
+  deviceTarget: AdDeviceTarget;
+  enabled: boolean;
+  autoHeight: boolean;
+  heightPx: number;
+  code: string;
+  targetUrl: string;
+  imageUrl: string;
+  title: string;
+  subtitle: string;
+  ctaText: string;
+  adsenseClient: string;
+  adsenseSlot: string;
+  sortOrder: number;
+}
+
+function createEmptyUnitForm(nextOrder: number): UnitFormState {
+  return {
+    editingId: null,
+    name: '',
+    adType: 'adsterra_banner',
+    placement: 'in_feed_native',
+    deviceTarget: 'all',
+    enabled: true,
+    autoHeight: true,
+    heightPx: 250,
+    code: '',
+    targetUrl: '',
+    imageUrl: '',
+    title: 'Recommended Offer',
+    subtitle: 'Check out today’s featured partner tool.',
+    ctaText: 'Continue',
+    adsenseClient: '',
+    adsenseSlot: '',
+    sortOrder: nextOrder,
+  };
+}
 
 export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   isOpen,
@@ -57,14 +141,24 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   user,
   lang,
   currentSettings,
+  adUnits,
 }) => {
   const t = COPY[lang].adStudio;
 
   const [draft, setDraft] = useState<MonetizationSettings>(currentSettings);
   const [activeSlotId, setActiveSlotId] = useState<AdSlotId>('top_leaderboard');
-  const [adminTab, setAdminTab] = useState<'slots' | 'global' | 'calculator' | 'playbook'>('slots');
+  const [adminTab, setAdminTab] = useState<'units' | 'slots' | 'calculator' | 'playbook'>('units');
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+
+  // Unit form state (unlimited dynamic ads)
+  const [showUnitForm, setShowUnitForm] = useState(false);
+  const [unitForm, setUnitForm] = useState<UnitFormState>(() => createEmptyUnitForm(10));
+  const [unitSaving, setUnitSaving] = useState(false);
+  const [unitError, setUnitError] = useState<string | null>(null);
+  const [unitSuccessMsg, setUnitSuccessMsg] = useState<string | null>(null);
+
+  // Legacy 6-slot settings save state
   const [saving, setSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saved' | 'error'>('idle');
   const [saveErrorMsg, setSaveErrorMsg] = useState<string | null>(null);
@@ -81,6 +175,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       setSaveStatus('idle');
       setSaveErrorMsg(null);
       setAuthError(null);
+      setUnitError(null);
     }
   }, [isOpen, currentSettings]);
 
@@ -114,10 +209,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   };
 
   const activeSlot = draft.slots[activeSlotId];
-  const activeSlotsCount =
+  const activeLegacyCount =
     SLOT_ORDER.filter((id) => draft.slots[id].mode !== 'off').length +
     (draft.socialBarEnabled ? 1 : 0) +
     (draft.popunderEnabled ? 1 : 0);
+  const activeDynamicCount = adUnits.filter((u) => u.enabled).length;
+  const totalActiveAdsCount = activeDynamicCount + activeLegacyCount;
 
   const updateSlot = (patch: Partial<AdSlotConfig>) => {
     setDraft((prev) => ({
@@ -132,7 +229,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     }));
   };
 
-  const handleDisableAllAds = () => {
+  const handleDisableAllLegacyAds = () => {
     setDraft((prev) => {
       const nextSlots = { ...prev.slots };
       for (const id of SLOT_ORDER) {
@@ -171,15 +268,183 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       try {
         handleFirestoreError(err, OperationType.WRITE, 'site_config/ads');
       } catch {
-        // already logged by handleFirestoreError; keep UI message visible
+        // surface in UI
       }
     } finally {
       setSaving(false);
     }
   };
 
+  const openCreateUnitForm = () => {
+    const nextOrder = adUnits.length > 0 ? Math.max(...adUnits.map((u) => u.sortOrder || 0)) + 10 : 10;
+    setUnitForm(createEmptyUnitForm(nextOrder));
+    setUnitError(null);
+    setShowUnitForm(true);
+  };
+
+  const openEditUnitForm = (unit: AdUnit) => {
+    setUnitForm({
+      editingId: unit.id,
+      name: unit.name,
+      adType: unit.adType,
+      placement: unit.placement,
+      deviceTarget: unit.deviceTarget,
+      enabled: unit.enabled,
+      autoHeight: unit.autoHeight,
+      heightPx: unit.heightPx,
+      code: unit.code,
+      targetUrl: unit.targetUrl,
+      imageUrl: unit.imageUrl,
+      title: unit.title,
+      subtitle: unit.subtitle,
+      ctaText: unit.ctaText,
+      adsenseClient: unit.adsenseClient,
+      adsenseSlot: unit.adsenseSlot,
+      sortOrder: unit.sortOrder,
+    });
+    setUnitError(null);
+    setShowUnitForm(true);
+  };
+
+  const handleSaveUnit = async () => {
+    if (!user?.email || !isAuthorizedAdmin) return;
+    setUnitError(null);
+
+    const isGlobalScriptType =
+      unitForm.adType === 'adsterra_social_bar' || unitForm.adType === 'adsterra_popunder';
+    const isCodeType =
+      unitForm.adType === 'adsterra_banner' ||
+      unitForm.adType === 'adsterra_native' ||
+      unitForm.adType === 'custom_html' ||
+      isGlobalScriptType;
+    const isLinkType =
+      unitForm.adType === 'adsterra_direct_link' || unitForm.adType === 'sponsor';
+
+    if (isCodeType && !unitForm.code.trim()) {
+      setUnitError(
+        lang === 'bn'
+          ? 'অনুগ্রহ করে আপনার অ্যাড Script বা HTML কোড পেস্ট করুন।'
+          : 'Please paste your Ad script or HTML snippet.'
+      );
+      return;
+    }
+
+    if (isLinkType && !unitForm.targetUrl.trim()) {
+      setUnitError(
+        lang === 'bn'
+          ? 'অনুগ্রহ করে একটি বৈধ Direct Link বা টার্গেট URL দিন (https://...)।'
+          : 'Please enter a valid target URL (https://...).'
+      );
+      return;
+    }
+
+    if (
+      unitForm.adType === 'adsense' &&
+      (!unitForm.adsenseClient.trim() || !unitForm.adsenseSlot.trim())
+    ) {
+      setUnitError('Please provide both AdSense Publisher ID and Slot ID.');
+      return;
+    }
+
+    const resolvedPlacement: AdPlacementZone = isGlobalScriptType
+      ? 'global_overlay'
+      : unitForm.placement === 'global_overlay'
+      ? 'in_feed_native'
+      : unitForm.placement;
+
+    const cleanName =
+      unitForm.name.trim().slice(0, 120) ||
+      `${AD_TYPE_OPTIONS.find((o) => o.value === unitForm.adType)?.value || 'Ad'} #${
+        adUnits.length + 1
+      }`;
+
+    setUnitSaving(true);
+    try {
+      const payload = {
+        isPublic: true,
+        name: cleanName,
+        adType: unitForm.adType,
+        placement: resolvedPlacement,
+        deviceTarget: unitForm.deviceTarget,
+        enabled: unitForm.enabled,
+        autoHeight: unitForm.autoHeight,
+        heightPx: Math.max(50, Math.min(1200, Number(unitForm.heightPx) || 250)),
+        code: unitForm.code.slice(0, 20000),
+        targetUrl: unitForm.targetUrl.slice(0, 1000),
+        imageUrl: unitForm.imageUrl.slice(0, 1000),
+        title: unitForm.title.slice(0, 200),
+        subtitle: unitForm.subtitle.slice(0, 400),
+        ctaText: unitForm.ctaText.slice(0, 60),
+        adsenseClient: unitForm.adsenseClient.slice(0, 64),
+        adsenseSlot: unitForm.adsenseSlot.slice(0, 64),
+        sortOrder: Math.max(0, Math.min(10000, Number(unitForm.sortOrder) || 10)),
+        updatedBy: user.email,
+        updatedAt: serverTimestamp(),
+      };
+
+      if (unitForm.editingId) {
+        await updateDoc(doc(db, 'ad_units', unitForm.editingId), payload);
+      } else {
+        const newId = `ad_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        await setDoc(doc(db, 'ad_units', newId), {
+          id: newId,
+          ...payload,
+          createdBy: user.email,
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      setShowUnitForm(false);
+      setUnitSuccessMsg(
+        lang === 'bn'
+          ? 'অ্যাডটি সফলভাবে সেভ ও লাইভ হয়েছে!'
+          : 'Ad unit saved and published live!'
+      );
+      setTimeout(() => setUnitSuccessMsg(null), 3000);
+    } catch (err) {
+      setUnitError(err instanceof Error ? err.message : 'Failed to save ad unit.');
+      try {
+        handleFirestoreError(err, OperationType.WRITE, 'ad_units');
+      } catch {
+        // keep error message visible
+      }
+    } finally {
+      setUnitSaving(false);
+    }
+  };
+
+  const handleToggleUnitEnabled = async (unit: AdUnit) => {
+    if (!user?.email || !isAuthorizedAdmin) return;
+    try {
+      await updateDoc(doc(db, 'ad_units', unit.id), {
+        enabled: !unit.enabled,
+        updatedBy: user.email,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.UPDATE, `ad_units/${unit.id}`);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const handleDeleteUnit = async (unit: AdUnit) => {
+    if (!isAuthorizedAdmin) return;
+    try {
+      await deleteDoc(doc(db, 'ad_units', unit.id));
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.DELETE, `ad_units/${unit.id}`);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   const dailyImpressions =
-    dailyVisitors * Math.max(1, downloadsPerVisit) * Math.max(1, activeSlotsCount);
+    dailyVisitors * Math.max(1, downloadsPerVisit) * Math.max(1, totalActiveAdsCount);
   const dailyUsd = (dailyImpressions / 1000) * ecpmRate;
   const monthlyUsd = dailyUsd * 30;
   const yearlyUsd = dailyUsd * 365;
@@ -210,6 +475,19 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     { value: 'custom', label: t.modeCustom },
   ];
 
+  const isFormCodeType =
+    unitForm.adType === 'adsterra_banner' ||
+    unitForm.adType === 'adsterra_native' ||
+    unitForm.adType === 'adsterra_social_bar' ||
+    unitForm.adType === 'adsterra_popunder' ||
+    unitForm.adType === 'custom_html';
+
+  const isFormGlobalType =
+    unitForm.adType === 'adsterra_social_bar' || unitForm.adType === 'adsterra_popunder';
+
+  const isFormLinkType =
+    unitForm.adType === 'adsterra_direct_link' || unitForm.adType === 'sponsor';
+
   return (
     <div
       role="dialog"
@@ -223,7 +501,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           <div className="flex items-center gap-2.5">
             <Lock className="h-4 w-4 text-blue-700 dark:text-blue-400" />
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              KitFlow · Adsterra &amp; Monetization Ad Manager
+              KitFlow · Unlimited Adsterra &amp; Multi-Ad Manager
             </h2>
           </div>
           <div className="flex items-center gap-2">
@@ -251,7 +529,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
         {/* Modal Body */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6">
-          {/* Gate 1: Not Signed In */}
           {!user && (
             <div className="mx-auto max-w-md py-10 text-center">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400">
@@ -261,7 +538,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 Administrator Sign-In Required
               </h3>
               <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-                Sign in with your authorized owner Google email to configure Adsterra banners, Social Bar, Popunder, and Direct Link placements.
+                Sign in with your authorized owner Google email to add and manage unlimited Adsterra, AdSense, Sponsor, and Custom ads.
               </p>
 
               {authError && (
@@ -282,7 +559,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             </div>
           )}
 
-          {/* Gate 2: Signed In But Wrong Email */}
           {user && !isAuthorizedAdmin && (
             <div className="mx-auto max-w-md py-10 text-center">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-700 dark:bg-red-950/60 dark:text-red-400">
@@ -305,11 +581,24 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             </div>
           )}
 
-          {/* Gate 3: Authorized Admin Workspace */}
           {user && isAuthorizedAdmin && (
             <div>
+              {/* Top Tabs */}
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                 <div className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setAdminTab('units')}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                      adminTab === 'units'
+                        ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    {lang === 'bn'
+                      ? `সব অ্যাড ম্যানেজার (${adUnits.length})`
+                      : `All Ads Manager (${adUnits.length})`}
+                  </button>
                   <button
                     type="button"
                     onClick={() => setAdminTab('slots')}
@@ -319,18 +608,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         : 'text-slate-600 dark:text-slate-400'
                     }`}
                   >
-                    {lang === 'bn' ? `৬টি কন্টেন্ট অ্যাড (${activeSlotsCount}/8)` : `6 Content Zones (${activeSlotsCount}/8)`}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAdminTab('global')}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                      adminTab === 'global'
-                        ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                        : 'text-slate-600 dark:text-slate-400'
-                    }`}
-                  >
-                    {lang === 'bn' ? 'Social Bar ও Popunder' : 'Social Bar & Popunder'}
+                    {lang === 'bn' ? `৬টি কুইক জোন (${activeLegacyCount})` : `6 Quick Zones (${activeLegacyCount})`}
                   </button>
                   <button
                     type="button"
@@ -352,7 +630,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         : 'text-slate-600 dark:text-slate-400'
                     }`}
                   >
-                    {lang === 'bn' ? 'Adsterra গাইড ও ads.txt' : 'Adsterra Setup Map'}
+                    {lang === 'bn' ? 'Adsterra গাইড' : 'Adsterra Guide'}
                   </button>
                 </div>
 
@@ -361,7 +639,441 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </span>
               </div>
 
-              {/* TAB 1: 6 Content Ad Slots */}
+              {/* TAB 1: UNLIMITED MULTI-AD MANAGER */}
+              {adminTab === 'units' && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        {lang === 'bn'
+                          ? 'যত খুশি তত অ্যাড যোগ করুন (ব্যানার, নেটিভ, ডাইরেক্ট লিঙ্ক, সোশ্যাল বার, পপ-আন্ডার)'
+                          : 'Add Unlimited Ads Across Any Position & Format'}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        {lang === 'bn'
+                          ? 'প্রতিটি অ্যাড আলাদা আলাদা সংরক্ষিত থাকে ও অটো-হাইট হয়, তাই একটি অ্যাডের কারণে আরেকটি কখনো কাটবে না বা মুছবে না।'
+                          : 'Each ad unit runs isolated with auto-expanding height so multiple ads in the same area never cut off or overwrite each other.'}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={openCreateUnitForm}
+                      className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>{lang === 'bn' ? 'নতুন অ্যাড যোগ করুন' : 'Add New Ad'}</span>
+                    </button>
+                  </div>
+
+                  {unitSuccessMsg && (
+                    <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300">
+                      <Check className="h-4 w-4" />
+                      <span>{unitSuccessMsg}</span>
+                    </div>
+                  )}
+
+                  {/* Add / Edit Ad Form */}
+                  {showUnitForm && (
+                    <div className="space-y-4 rounded-2xl border border-blue-200 bg-slate-50 p-4 sm:p-5 dark:border-blue-900/60 dark:bg-slate-950/70">
+                      <div className="flex items-center justify-between border-b border-slate-200 pb-3 dark:border-slate-800">
+                        <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                          {unitForm.editingId
+                            ? lang === 'bn'
+                              ? 'অ্যাড এডিট করুন'
+                              : 'Edit Ad Unit'
+                            : lang === 'bn'
+                            ? 'নতুন অ্যাড তৈরি করুন'
+                            : 'Create New Ad Unit'}
+                        </h4>
+                        <button
+                          type="button"
+                          onClick={() => setShowUnitForm(false)}
+                          className="rounded-lg p-1 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                            {lang === 'bn' ? 'অ্যাডের নাম (চেনার জন্য)' : 'Ad Name (Internal Label)'}
+                          </label>
+                          <input
+                            type="text"
+                            value={unitForm.name}
+                            onChange={(e) => setUnitForm((f) => ({ ...f, name: e.target.value }))}
+                            placeholder={lang === 'bn' ? 'যেমন: Top 728x90 / Native PDF Bottom' : 'e.g. Top 728x90 / Below Tool Native'}
+                            className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                            {lang === 'bn' ? 'অ্যাডের ধরন (Ad Type)' : 'Ad Format / Network Type'}
+                          </label>
+                          <select
+                            value={unitForm.adType}
+                            onChange={(e) => {
+                              const nextType = e.target.value as AdUnitType;
+                              setUnitForm((f) => ({
+                                ...f,
+                                adType: nextType,
+                                placement:
+                                  nextType === 'adsterra_social_bar' || nextType === 'adsterra_popunder'
+                                    ? 'global_overlay'
+                                    : f.placement === 'global_overlay'
+                                    ? 'in_feed_native'
+                                    : f.placement,
+                              }));
+                            }}
+                            className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                          >
+                            {AD_TYPE_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {lang === 'bn' ? opt.labelBn : opt.labelEn}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {!isFormGlobalType && (
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                              {lang === 'bn' ? 'ওয়েবসাইটের কোথায় দেখাবে (Placement)' : 'Display Position'}
+                            </label>
+                            <select
+                              value={unitForm.placement}
+                              onChange={(e) =>
+                                setUnitForm((f) => ({ ...f, placement: e.target.value as AdPlacementZone }))
+                              }
+                              className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                            >
+                              {PLACEMENT_OPTIONS.filter((p) => p.value !== 'global_overlay').map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {lang === 'bn' ? opt.labelBn : opt.labelEn}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                            {lang === 'bn' ? 'কোন ডিভাইসে দেখাবে' : 'Device Target'}
+                          </label>
+                          <select
+                            value={unitForm.deviceTarget}
+                            onChange={(e) =>
+                              setUnitForm((f) => ({ ...f, deviceTarget: e.target.value as AdDeviceTarget }))
+                            }
+                            className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                          >
+                            <option value="all">{lang === 'bn' ? 'সব ডিভাইস (Mobile + PC)' : 'All Devices (Desktop & Mobile)'}</option>
+                            <option value="desktop">{lang === 'bn' ? 'শুধু কম্পিউটার / ডেস্কটপ' : 'Desktop Only'}</option>
+                            <option value="mobile">{lang === 'bn' ? 'শুধু মোবাইল' : 'Mobile Only'}</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Height & Auto-Resize Controls (for iframe-based ads) */}
+                      {isFormCodeType && !isFormGlobalType && (
+                        <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                              <input
+                                type="checkbox"
+                                checked={unitForm.autoHeight}
+                                onChange={(e) =>
+                                  setUnitForm((f) => ({ ...f, autoHeight: e.target.checked }))
+                                }
+                                className="h-4 w-4 accent-blue-700"
+                              />
+                              <span>
+                                {lang === 'bn'
+                                  ? 'অটো-হাইট চালু রাখুন (অ্যাড যেন কখনো কেটে না যায়)'
+                                  : 'Auto-expand height (recommended — prevents ad clipping)'}
+                              </span>
+                            </label>
+
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[11px] text-slate-500">Min/Height px:</span>
+                              <input
+                                type="number"
+                                min={50}
+                                max={1200}
+                                value={unitForm.heightPx}
+                                onChange={(e) =>
+                                  setUnitForm((f) => ({
+                                    ...f,
+                                    heightPx: Math.max(50, Math.min(1200, Number(e.target.value) || 250)),
+                                  }))
+                                }
+                                className="h-8 w-20 rounded-lg border border-slate-300 bg-slate-50 px-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {ADSTERRA_HEIGHT_PRESETS.map((p) => (
+                              <button
+                                key={p.label}
+                                type="button"
+                                onClick={() => setUnitForm((f) => ({ ...f, heightPx: p.height }))}
+                                className={`rounded-md border px-2 py-1 text-[11px] font-semibold ${
+                                  unitForm.heightPx === p.height
+                                    ? 'border-blue-700 bg-blue-700 text-white'
+                                    : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                                }`}
+                              >
+                                {p.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Code Input */}
+                      {isFormCodeType && (
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                            {lang === 'bn'
+                              ? 'Adsterra / HTML Script কোড এখানে পেস্ট করুন'
+                              : 'Paste Script / HTML Code'}
+                          </label>
+                          <textarea
+                            rows={5}
+                            value={unitForm.code}
+                            onChange={(e) => setUnitForm((f) => ({ ...f, code: e.target.value }))}
+                            placeholder={'<script type="text/javascript">\n  atOptions = { ... };\n</script>\n<script type="text/javascript" src="//.../invoke.js"></script>'}
+                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                          />
+                        </div>
+                      )}
+
+                      {/* Direct Link / Sponsor Inputs */}
+                      {isFormLinkType && (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div className="sm:col-span-2">
+                            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                              {unitForm.adType === 'adsterra_direct_link'
+                                ? 'Adsterra Direct Link / Smartlink URL (https://...)'
+                                : 'Target URL (https://...)'}
+                            </label>
+                            <input
+                              type="url"
+                              value={unitForm.targetUrl}
+                              onChange={(e) => setUnitForm((f) => ({ ...f, targetUrl: e.target.value }))}
+                              placeholder="https://www.profitablecpmrate.com/..."
+                              className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                              Card Title
+                            </label>
+                            <input
+                              type="text"
+                              value={unitForm.title}
+                              onChange={(e) => setUnitForm((f) => ({ ...f, title: e.target.value }))}
+                              className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                              Button Text (CTA)
+                            </label>
+                            <input
+                              type="text"
+                              value={unitForm.ctaText}
+                              onChange={(e) => setUnitForm((f) => ({ ...f, ctaText: e.target.value }))}
+                              className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                              Short Subtitle (Optional)
+                            </label>
+                            <input
+                              type="text"
+                              value={unitForm.subtitle}
+                              onChange={(e) => setUnitForm((f) => ({ ...f, subtitle: e.target.value }))}
+                              className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                              Banner Image URL (Optional)
+                            </label>
+                            <input
+                              type="url"
+                              value={unitForm.imageUrl}
+                              onChange={(e) => setUnitForm((f) => ({ ...f, imageUrl: e.target.value }))}
+                              placeholder="https://..."
+                              className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {/* AdSense Inputs */}
+                      {unitForm.adType === 'adsense' && (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                              Publisher ID
+                            </label>
+                            <input
+                              type="text"
+                              value={unitForm.adsenseClient}
+                              onChange={(e) => setUnitForm((f) => ({ ...f, adsenseClient: e.target.value }))}
+                              placeholder="ca-pub-1234567890123456"
+                              className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                              Slot ID
+                            </label>
+                            <input
+                              type="text"
+                              value={unitForm.adsenseSlot}
+                              onChange={(e) => setUnitForm((f) => ({ ...f, adsenseSlot: e.target.value }))}
+                              placeholder="9876543210"
+                              className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {unitError && (
+                        <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+                          {unitError}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                        <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                          <input
+                            type="checkbox"
+                            checked={unitForm.enabled}
+                            onChange={(e) => setUnitForm((f) => ({ ...f, enabled: e.target.checked }))}
+                            className="h-4 w-4 accent-blue-700"
+                          />
+                          <span>{lang === 'bn' ? 'অ্যাডটি সাথে সাথে চালু (ON) রাখুন' : 'Enable Live Immediately'}</span>
+                        </label>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setShowUnitForm(false)}
+                            className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-4 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                          >
+                            {lang === 'bn' ? 'বাতিল' : 'Cancel'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={unitSaving}
+                            onClick={handleSaveUnit}
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60 dark:bg-blue-600"
+                          >
+                            {unitSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                            <span>{unitForm.editingId ? (lang === 'bn' ? 'আপডেট করুন' : 'Update Ad') : lang === 'bn' ? 'সেভ ও লাইভ করুন' : 'Save & Publish Ad'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* List of All Added Ads */}
+                  {adUnits.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center dark:border-slate-700">
+                      <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                        {lang === 'bn' ? 'এখনও কোনো ডায়নামিক অ্যাড যোগ করা হয়নি' : 'No custom ad units added yet'}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        {lang === 'bn'
+                          ? 'উপরের "নতুন অ্যাড যোগ করুন" বাটনে ক্লিক করে Adsterra Banner, Native Banner, Direct Link, Social Bar ও Popunder যোগ করুন।'
+                          : 'Click "Add New Ad" above to add as many Adsterra Banners, Native Banners, Direct Links, Social Bars, or Popunders as you want.'}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {adUnits.map((unit) => {
+                        const typeLabel =
+                          AD_TYPE_OPTIONS.find((o) => o.value === unit.adType)?.labelEn.split(' (')[0] ||
+                          unit.adType;
+                        const placeLabel =
+                          PLACEMENT_OPTIONS.find((p) => p.value === unit.placement)?.labelEn ||
+                          unit.placement;
+
+                        return (
+                          <div
+                            key={unit.id}
+                            className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                                  {unit.name}
+                                </span>
+                                <span
+                                  className={`font-mono text-[10px] font-bold uppercase ${
+                                    unit.enabled
+                                      ? 'text-emerald-700 dark:text-emerald-400'
+                                      : 'text-slate-400'
+                                  }`}
+                                >
+                                  {unit.enabled ? '● LIVE' : '○ PAUSED'}
+                                </span>
+                              </div>
+                              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                {typeLabel} · {placeLabel} · {unit.deviceTarget.toUpperCase()}
+                                {unit.autoHeight ? ' · Auto-Height' : ` · ${unit.heightPx}px`}
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleUnitEnabled(unit)}
+                                className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                                  unit.enabled
+                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300'
+                                    : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                                }`}
+                              >
+                                <Power className="h-3.5 w-3.5" />
+                                <span>{unit.enabled ? 'ON' : 'OFF'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEditUnitForm(unit)}
+                                aria-label="Edit Ad"
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                                <span>Edit</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteUnit(unit)}
+                                aria-label="Delete Ad"
+                                className="inline-flex min-h-[34px] items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-500 hover:text-red-600 dark:border-slate-700"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 2: 6 Quick Fixed Zones + Pre-Download Timer */}
               {adminTab === 'slots' && (
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
@@ -387,7 +1099,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                 : 'text-emerald-700 dark:text-emerald-400'
                             }`}
                           >
-                            {s.mode} · {s.frameHeightPx}px
+                            {s.mode}
                           </span>
                         </button>
                       );
@@ -426,316 +1138,164 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     {activeSlot.mode === 'off' && (
                       <p className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
                         {lang === 'bn'
-                          ? 'এই পজিশনটি বর্তমানে বন্ধ আছে। কন্টেন্টে বিজ্ঞাপন দেখাতে উপরের যেকোনো একটি মোড (যেমন Adsterra) সিলেক্ট করুন।'
-                          : 'This placement is currently OFF. Switch to Adsterra, Direct Sponsor, AdSense, or Custom Tag to show it live inside the content.'}
+                          ? 'এই কুইক জোনটি বন্ধ আছে। অথবা প্রথম ট্যাব "সব অ্যাড ম্যানেজার" থেকে যত খুশি তত অ্যাড যোগ করতে পারেন।'
+                          : 'This quick slot is OFF. You can enable it here OR add multiple unlimited ads in the "All Ads Manager" tab.'}
                       </p>
                     )}
 
-                    {/* ADSTERRA MODE CONFIG */}
                     {activeSlot.mode === 'adsterra' && (
-                      <div className="space-y-4">
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                            {lang === 'bn'
-                              ? 'Adsterra ব্যানার সাইজ / উচ্চতা বেছে নিন'
-                              : 'Select Adsterra Unit Size / Frame Height'}
-                          </label>
-                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                            {ADSTERRA_HEIGHT_PRESETS.map((preset) => (
-                              <button
-                                key={preset.label}
-                                type="button"
-                                onClick={() => updateSlot({ frameHeightPx: preset.height })}
-                                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                                  activeSlot.frameHeightPx === preset.height
-                                    ? 'border-blue-700 bg-blue-700 text-white dark:border-blue-600 dark:bg-blue-600'
-                                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
-                                }`}
-                              >
-                                {preset.label}
-                              </button>
-                            ))}
-                            <div className="flex items-center gap-1.5 pl-1">
-                              <span className="text-[11px] text-slate-500">Custom px:</span>
-                              <input
-                                type="number"
-                                min={50}
-                                max={650}
-                                value={activeSlot.frameHeightPx}
-                                onChange={(e) =>
-                                  updateSlot({
-                                    frameHeightPx: Math.max(50, Math.min(650, Number(e.target.value) || 90)),
-                                  })
-                                }
-                                className="h-8 w-20 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs tabular-nums text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                            {lang === 'bn'
-                              ? 'Adsterra Banner বা Native Banner-এর Script কোড এখানে পেস্ট করুন'
-                              : 'Paste Adsterra Banner / Native Banner Script Code'}
-                          </label>
-                          <textarea
-                            rows={5}
-                            value={activeSlot.customHtml}
-                            onChange={(e) => updateSlot({ customHtml: e.target.value })}
-                            placeholder={'<script type="text/javascript">\n  atOptions = { \'key\' : \'...\', \'format\' : \'iframe\', \'height\' : 90, \'width\' : 728, \'params\' : {} };\n</script>\n<script type="text/javascript" src="//www.topcreativeformat.com/.../invoke.js"></script>'}
-                            className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-3 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                      <div className="space-y-3">
+                        <textarea
+                          rows={4}
+                          value={activeSlot.customHtml}
+                          onChange={(e) => updateSlot({ customHtml: e.target.value })}
+                          placeholder="<script>...</script>"
+                          className="w-full rounded-lg border border-slate-300 bg-white p-3 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                        />
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <input
+                            type="url"
+                            value={activeSlot.sponsorTargetUrl}
+                            onChange={(e) => updateSlot({ sponsorTargetUrl: e.target.value })}
+                            placeholder="Optional Direct Link URL (https://...)"
+                            className="h-9 rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                           />
-                        </div>
-
-                        <div className="grid grid-cols-1 gap-3 border-t border-slate-200 pt-3 sm:grid-cols-3 dark:border-slate-800">
-                          <div className="sm:col-span-2">
-                            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                              {lang === 'bn'
-                                ? 'অথবা Adsterra Direct Link / Smartlink URL (যদি Script না দেন)'
-                                : 'OR Adsterra Direct Link / Smartlink URL (used when script box is empty)'}
-                            </label>
-                            <input
-                              type="url"
-                              value={activeSlot.sponsorTargetUrl}
-                              onChange={(e) => updateSlot({ sponsorTargetUrl: e.target.value })}
-                              placeholder="https://www.profitablecpmrate.com/..."
-                              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                              {lang === 'bn' ? 'Direct Link বাটন লেখা' : 'Button CTA'}
-                            </label>
-                            <input
-                              type="text"
-                              value={activeSlot.sponsorCta}
-                              onChange={(e) => updateSlot({ sponsorCta: e.target.value })}
-                              placeholder="Continue / Open Offer"
-                              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                            />
-                          </div>
+                          <input
+                            type="text"
+                            value={activeSlot.sponsorCta}
+                            onChange={(e) => updateSlot({ sponsorCta: e.target.value })}
+                            placeholder="Direct Link CTA"
+                            className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                          />
                         </div>
                       </div>
                     )}
 
                     {activeSlot.mode === 'sponsor' && (
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div className="sm:col-span-2">
-                          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                            Sponsor Title
-                          </label>
-                          <input
-                            type="text"
-                            value={activeSlot.sponsorTitle}
-                            onChange={(e) => updateSlot({ sponsorTitle: e.target.value })}
-                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                          />
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                            Sponsor Description
-                          </label>
-                          <input
-                            type="text"
-                            value={activeSlot.sponsorSubtitle}
-                            onChange={(e) => updateSlot({ sponsorSubtitle: e.target.value })}
-                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                            CTA Button Text
-                          </label>
-                          <input
-                            type="text"
-                            value={activeSlot.sponsorCta}
-                            onChange={(e) => updateSlot({ sponsorCta: e.target.value })}
-                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                            Target URL (https://...)
-                          </label>
-                          <input
-                            type="url"
-                            value={activeSlot.sponsorTargetUrl}
-                            onChange={(e) => updateSlot({ sponsorTargetUrl: e.target.value })}
-                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                          />
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                            Banner Image URL
-                          </label>
-                          <input
-                            type="text"
-                            value={activeSlot.sponsorImageUrl}
-                            onChange={(e) => updateSlot({ sponsorImageUrl: e.target.value })}
-                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                          />
-                        </div>
+                        <input
+                          type="text"
+                          value={activeSlot.sponsorTitle}
+                          onChange={(e) => updateSlot({ sponsorTitle: e.target.value })}
+                          placeholder="Title"
+                          className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                        />
+                        <input
+                          type="url"
+                          value={activeSlot.sponsorTargetUrl}
+                          onChange={(e) => updateSlot({ sponsorTargetUrl: e.target.value })}
+                          placeholder="Target URL"
+                          className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                        />
+                        <input
+                          type="text"
+                          value={activeSlot.sponsorSubtitle}
+                          onChange={(e) => updateSlot({ sponsorSubtitle: e.target.value })}
+                          placeholder="Description"
+                          className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 sm:col-span-2 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                        />
                       </div>
                     )}
 
                     {activeSlot.mode === 'adsense' && (
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                            AdSense Publisher ID
-                          </label>
-                          <input
-                            type="text"
-                            value={activeSlot.adsenseClient}
-                            onChange={(e) => updateSlot({ adsenseClient: e.target.value })}
-                            placeholder="ca-pub-1234567890123456"
-                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                            Ad Unit Slot ID
-                          </label>
-                          <input
-                            type="text"
-                            value={activeSlot.adsenseSlot}
-                            onChange={(e) => updateSlot({ adsenseSlot: e.target.value })}
-                            placeholder="9876543210"
-                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                          />
-                        </div>
+                        <input
+                          type="text"
+                          value={activeSlot.adsenseClient}
+                          onChange={(e) => updateSlot({ adsenseClient: e.target.value })}
+                          placeholder="ca-pub-..."
+                          className="h-9 rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                        />
+                        <input
+                          type="text"
+                          value={activeSlot.adsenseSlot}
+                          onChange={(e) => updateSlot({ adsenseSlot: e.target.value })}
+                          placeholder="Slot ID"
+                          className="h-9 rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                        />
                       </div>
                     )}
 
                     {activeSlot.mode === 'custom' && (
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between">
-                          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                            Custom HTML / Script Snippet
-                          </label>
-                          <input
-                            type="number"
-                            min={50}
-                            max={650}
-                            value={activeSlot.frameHeightPx}
-                            onChange={(e) =>
-                              updateSlot({
-                                frameHeightPx: Math.max(50, Math.min(650, Number(e.target.value) || 120)),
-                              })
-                            }
-                            aria-label="Frame Height (px)"
-                            className="h-8 w-24 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                          />
-                        </div>
-                        <textarea
-                          rows={4}
-                          value={activeSlot.customHtml}
-                          onChange={(e) => updateSlot({ customHtml: e.target.value })}
-                          placeholder="<script>...</script>"
-                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                        />
-                      </div>
+                      <textarea
+                        rows={4}
+                        value={activeSlot.customHtml}
+                        onChange={(e) => updateSlot({ customHtml: e.target.value })}
+                        placeholder="<script>...</script>"
+                        className="w-full rounded-lg border border-slate-300 bg-white p-3 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                      />
                     )}
 
-                    {activeSlotId === 'pre_download_modal' && activeSlot.mode !== 'off' && (
-                      <div className="flex items-center justify-between border-t border-slate-200 pt-3 dark:border-slate-800">
-                        <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                          {t.countdownLabel}
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={15}
-                          value={draft.preDownloadCountdownSec}
-                          onChange={(e) =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              preDownloadCountdownSec: Math.max(
-                                0,
-                                Math.min(15, Number(e.target.value) || 0)
-                              ),
-                            }))
-                          }
-                          className="w-20 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-right font-mono text-sm tabular-nums text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                        />
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* TAB 2: Global Adsterra Formats (Social Bar & Popunder) */}
-              {adminTab === 'global' && (
-                <div className="space-y-4">
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                          Adsterra Social Bar (Floating High-CTR Widget)
-                        </h4>
-                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                          {lang === 'bn'
-                            ? 'পেইজের কোণায় বা উপরে স্মার্ট নোটিফিকেশন/বার হিসেবে দেখায় এবং সব ব্রাউজারে কাজ করে।'
-                            : 'Displays non-intrusive floating notification widgets with high CTR across desktop & mobile.'}
-                        </p>
-                      </div>
-                      <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
-                        <input
-                          type="checkbox"
-                          checked={draft.socialBarEnabled}
-                          onChange={(e) =>
-                            setDraft((prev) => ({ ...prev, socialBarEnabled: e.target.checked }))
-                          }
-                          className="h-4 w-4 accent-blue-700"
-                        />
-                        <span>{draft.socialBarEnabled ? 'ON' : 'OFF'}</span>
+                    <div className="flex items-center justify-between border-t border-slate-200 pt-3 dark:border-slate-800">
+                      <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                        {t.countdownLabel}
                       </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={15}
+                        value={draft.preDownloadCountdownSec}
+                        onChange={(e) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            preDownloadCountdownSec: Math.max(
+                              0,
+                              Math.min(15, Number(e.target.value) || 0)
+                            ),
+                          }))
+                        }
+                        className="w-20 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-right font-mono text-sm tabular-nums text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                      />
                     </div>
-                    <textarea
-                      rows={3}
-                      value={draft.socialBarCode}
-                      onChange={(e) =>
-                        setDraft((prev) => ({ ...prev, socialBarCode: e.target.value }))
-                      }
-                      placeholder="<script type='text/javascript' src='//pl25...effectivegatecpm.com/.../invoke.js'></script>"
-                      className="mt-3 w-full rounded-lg border border-slate-300 bg-white p-3 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                    />
                   </div>
 
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                          Adsterra Popunder Script (Highest CPM)
-                        </h4>
-                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                          {lang === 'bn'
-                            ? 'ভিজিটর ক্লিক করলে ব্যাকগ্রাউন্ডে স্পন্সর ট্যাব খোলে। ভালো ইউজার এক্সপেরিয়েন্সের জন্য Adsterra ড্যাশবোর্ডে ফ্রিকোয়েন্সি কম রাখুন।'
-                            : 'Triggers a background sponsor tab on user click. Keep frequency conservative for repeat tool users.'}
-                        </p>
-                      </div>
-                      <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
-                        <input
-                          type="checkbox"
-                          checked={draft.popunderEnabled}
-                          onChange={(e) =>
-                            setDraft((prev) => ({ ...prev, popunderEnabled: e.target.checked }))
-                          }
-                          className="h-4 w-4 accent-blue-700"
-                        />
-                        <span>{draft.popunderEnabled ? 'ON' : 'OFF'}</span>
-                      </label>
+                  {saveErrorMsg && (
+                    <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+                      {saveErrorMsg}
                     </div>
-                    <textarea
-                      rows={3}
-                      value={draft.popunderCode}
-                      onChange={(e) =>
-                        setDraft((prev) => ({ ...prev, popunderCode: e.target.value }))
-                      }
-                      placeholder="<script type='text/javascript' src='//pl25...effectivegatecpm.com/.../invoke.js'></script>"
-                      className="mt-3 w-full rounded-lg border border-slate-300 bg-white p-3 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                    />
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDraft(DEFAULT_MONETIZATION)}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>{t.resetConfig}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDisableAllLegacyAds}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-slate-700 dark:text-red-400 dark:hover:bg-red-950/30"
+                      >
+                        <PowerOff className="h-3.5 w-3.5" />
+                        <span>{lang === 'bn' ? 'কুইক জোন বন্ধ' : 'Turn Off Zones'}</span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      {saveStatus === 'saved' && (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                          <Check className="h-3.5 w-3.5" />
+                          <span>Saved to Backend &amp; Live</span>
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleSaveToBackend}
+                        disabled={saving}
+                        className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-blue-700 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-500"
+                      >
+                        {saving ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Save className="h-3.5 w-3.5" />
+                        )}
+                        <span>{saving ? 'Saving...' : 'Save Quick Zones'}</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -827,34 +1387,34 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {[
                       {
-                        pos: '1. Top Leaderboard Banner',
+                        pos: '1. Top of Website',
                         unit: '728×90 Banner (Desktop) / 320×50 (Mobile)',
                         tip: lang === 'bn' ? 'সাইটের একদম উপরে সবার আগে চোখে পড়ে।' : 'First impression above the workspace.',
                       },
                       {
-                        pos: '2. Above Tool Content Banner',
+                        pos: '2. Above Tool Content',
                         unit: '468×60 বা 728×90 Banner',
                         tip: lang === 'bn' ? 'প্রতিটি টুলের ঠিক উপরে শো করবে।' : 'High engagement directly above active tool controls.',
                       },
                       {
-                        pos: '3. Sidebar Skyscraper',
+                        pos: '3. Sidebar',
                         unit: '160×600 বা 300×250 Banner',
-                        tip: lang === 'bn' ? 'বাম পাশের টুল লিস্টের নিচে স্থায়ীভাবে থাকে।' : 'Persistent desktop visibility below tool navigation.',
+                        tip: lang === 'bn' ? 'বাম পাশের টুল লিস্টের নিচে ও মোবাইলেও দেখাতে পারবেন।' : 'Persistent desktop visibility below tool navigation.',
                       },
                       {
-                        pos: '4. Below Tool Native Banner',
+                        pos: '4. Below Tool Content',
                         unit: 'Adsterra Native Banner (4×1 বা 1×1)',
-                        tip: lang === 'bn' ? 'টুল ব্যবহারের পর ফলাফলের নিচে কন্টেন্টের সাথে মিশে থাকে।' : 'Blends naturally below processed output.',
+                        tip: lang === 'bn' ? 'অটো-হাইট থাকায় ৪টি কার্ডই পুরোপুরি দেখাবে, কাটবে না।' : 'Auto-expands to fit multi-card native banners cleanly.',
                       },
                       {
                         pos: '5. Pre-Download Modal',
                         unit: '300×250 Banner বা Adsterra Direct Link',
-                        tip: lang === 'bn' ? 'ফাইল ডাউনলোড বাটনে ক্লিক করার সময় সবচেয়ে বেশি ক্লিক পায়।' : 'Highest CTR right before saving a converted file.',
+                        tip: lang === 'bn' ? 'ডাউনলোড বাটনে ক্লিক করার সময় সবচেয়ে বেশি ক্লিক পায়।' : 'Highest CTR right before saving a converted file.',
                       },
                       {
-                        pos: '6. Social Bar + Bottom Rectangle',
-                        unit: 'Social Bar (Global Tab) + 300×250 Footer',
-                        tip: lang === 'bn' ? 'ফ্লোটিং সোশ্যাল বার ও ফুটার ব্যানার বাড়তি আয় দেয়।' : 'Captures scrolling and exit impressions.',
+                        pos: '6. Global Sitewide',
+                        unit: 'Social Bar + Popunder',
+                        tip: lang === 'bn' ? 'All Ads Manager থেকে সরাসরি এক ক্লিকে যোগ করা যায়।' : 'Add directly from All Ads Manager as Global Overlay.',
                       },
                     ].map((row) => (
                       <div key={row.pos} className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">
@@ -884,60 +1444,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-950 px-3 py-2 font-mono text-xs text-slate-200">
                       {adsTxtContent}
                     </pre>
-                  </div>
-                </div>
-              )}
-
-              {/* Footer Actions inside Admin Console */}
-              {(adminTab === 'slots' || adminTab === 'global') && (
-                <div className="mt-5 space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
-                  {saveErrorMsg && (
-                    <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
-                      {saveErrorMsg}
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setDraft(DEFAULT_MONETIZATION)}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        <span>{t.resetConfig}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleDisableAllAds}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-slate-700 dark:text-red-400 dark:hover:bg-red-950/30"
-                      >
-                        <PowerOff className="h-3.5 w-3.5" />
-                        <span>{lang === 'bn' ? 'সব বিজ্ঞাপন বন্ধ' : 'Turn Off All'}</span>
-                      </button>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      {saveStatus === 'saved' && (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                          <Check className="h-3.5 w-3.5" />
-                          <span>Saved to Backend &amp; Live on Site</span>
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={handleSaveToBackend}
-                        disabled={saving}
-                        className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-blue-700 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-500"
-                      >
-                        {saving ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Save className="h-3.5 w-3.5" />
-                        )}
-                        <span>{saving ? 'Saving...' : 'Save & Publish Ads'}</span>
-                      </button>
-                    </div>
                   </div>
                 </div>
               )}

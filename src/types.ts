@@ -58,6 +58,43 @@ export type AdSlotId =
   | 'pre_download_modal'
   | 'footer_rectangle';
 
+export type AdPlacementZone = AdSlotId | 'global_overlay';
+
+export type AdUnitType =
+  | 'adsterra_banner'
+  | 'adsterra_native'
+  | 'adsterra_direct_link'
+  | 'adsterra_social_bar'
+  | 'adsterra_popunder'
+  | 'adsense'
+  | 'sponsor'
+  | 'custom_html';
+
+export type AdDeviceTarget = 'all' | 'desktop' | 'mobile';
+
+export interface AdUnit {
+  id: string;
+  isPublic: boolean;
+  name: string;
+  adType: AdUnitType;
+  placement: AdPlacementZone;
+  deviceTarget: AdDeviceTarget;
+  enabled: boolean;
+  autoHeight: boolean;
+  heightPx: number;
+  code: string;
+  targetUrl: string;
+  imageUrl: string;
+  title: string;
+  subtitle: string;
+  ctaText: string;
+  adsenseClient: string;
+  adsenseSlot: string;
+  sortOrder: number;
+  createdBy?: string;
+  updatedBy?: string;
+}
+
 export interface AdSlotConfig {
   id: AdSlotId;
   name: string;

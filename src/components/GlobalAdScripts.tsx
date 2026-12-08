@@ -1,8 +1,9 @@
-import React, { useEffect } from 'react';
-import type { MonetizationSettings } from '../types';
+import React, { useEffect, useMemo } from 'react';
+import type { AdUnit, MonetizationSettings } from '../types';
 
 interface GlobalAdScriptsProps {
   monetization: MonetizationSettings;
+  adUnits: AdUnit[];
 }
 
 function mountScriptSnippet(snippet: string, markerAttr: string): HTMLElement[] {
@@ -28,7 +29,10 @@ function mountScriptSnippet(snippet: string, markerAttr: string): HTMLElement[] 
   return appended;
 }
 
-export const GlobalAdScripts: React.FC<GlobalAdScriptsProps> = ({ monetization }) => {
+export const GlobalAdScripts: React.FC<GlobalAdScriptsProps> = ({
+  monetization,
+  adUnits,
+}) => {
   useEffect(() => {
     if (!monetization.socialBarEnabled || !monetization.socialBarCode.trim()) return;
     const nodes = mountScriptSnippet(monetization.socialBarCode, 'data-kitflow-socialbar');
@@ -44,6 +48,42 @@ export const GlobalAdScripts: React.FC<GlobalAdScriptsProps> = ({ monetization }
       nodes.forEach((n) => n.remove());
     };
   }, [monetization.popunderEnabled, monetization.popunderCode]);
+
+  const globalOverlayKey = useMemo(
+    () =>
+      adUnits
+        .filter(
+          (u) =>
+            u.enabled &&
+            u.code.trim().length > 0 &&
+            (u.adType === 'adsterra_social_bar' ||
+              u.adType === 'adsterra_popunder' ||
+              u.placement === 'global_overlay')
+        )
+        .map((u) => `${u.id}:${u.code}`)
+        .join('||'),
+    [adUnits]
+  );
+
+  useEffect(() => {
+    if (!globalOverlayKey) return;
+    const activeGlobalUnits = adUnits.filter(
+      (u) =>
+        u.enabled &&
+        u.code.trim().length > 0 &&
+        (u.adType === 'adsterra_social_bar' ||
+          u.adType === 'adsterra_popunder' ||
+          u.placement === 'global_overlay')
+    );
+
+    const mountedAll: HTMLElement[] = [];
+    for (const unit of activeGlobalUnits) {
+      mountedAll.push(...mountScriptSnippet(unit.code, `data-kitflow-unit-${unit.id}`));
+    }
+    return () => {
+      mountedAll.forEach((n) => n.remove());
+    };
+  }, [globalOverlayKey]);
 
   return null;
 };

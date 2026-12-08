@@ -29,7 +29,7 @@
         },
         "slots": {
           "type": "object",
-          "description": "Map of the six ad placement configurations (top_leaderboard, tool_top_banner, sidebar_skyscraper, in_feed_native, pre_download_modal, footer_rectangle)."
+          "description": "Map of the six default ad placement configurations."
         },
         "updatedBy": {
           "type": "string",
@@ -53,12 +53,95 @@
         "updatedBy",
         "updatedAt"
       ]
+    },
+    "AdUnit": {
+      "title": "AdUnit",
+      "description": "Individual dynamic ad unit of any network/format assigned to any placement zone.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "isPublic": { "type": "boolean" },
+        "name": { "type": "string", "maxLength": 120 },
+        "adType": {
+          "type": "string",
+          "enum": [
+            "adsterra_banner",
+            "adsterra_native",
+            "adsterra_direct_link",
+            "adsterra_social_bar",
+            "adsterra_popunder",
+            "adsense",
+            "sponsor",
+            "custom_html"
+          ]
+        },
+        "placement": {
+          "type": "string",
+          "enum": [
+            "top_leaderboard",
+            "tool_top_banner",
+            "sidebar_skyscraper",
+            "in_feed_native",
+            "pre_download_modal",
+            "footer_rectangle",
+            "global_overlay"
+          ]
+        },
+        "deviceTarget": {
+          "type": "string",
+          "enum": ["all", "desktop", "mobile"]
+        },
+        "enabled": { "type": "boolean" },
+        "autoHeight": { "type": "boolean" },
+        "heightPx": { "type": "number" },
+        "code": { "type": "string", "maxLength": 20000 },
+        "targetUrl": { "type": "string", "maxLength": 1000 },
+        "imageUrl": { "type": "string", "maxLength": 1000 },
+        "title": { "type": "string", "maxLength": 200 },
+        "subtitle": { "type": "string", "maxLength": 400 },
+        "ctaText": { "type": "string", "maxLength": 60 },
+        "adsenseClient": { "type": "string", "maxLength": 64 },
+        "adsenseSlot": { "type": "string", "maxLength": 64 },
+        "sortOrder": { "type": "number" },
+        "createdBy": { "type": "string", "format": "email", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "format": "email", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "isPublic",
+        "name",
+        "adType",
+        "placement",
+        "deviceTarget",
+        "enabled",
+        "autoHeight",
+        "heightPx",
+        "code",
+        "targetUrl",
+        "imageUrl",
+        "title",
+        "subtitle",
+        "ctaText",
+        "adsenseClient",
+        "adsenseSlot",
+        "sortOrder",
+        "createdBy",
+        "createdAt",
+        "updatedBy",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/site_config/{configId}": {
       "schema": { "$ref": "#/entities/SiteAdsConfig" },
-      "description": "Stores the global ad configuration document at /site_config/ads."
+      "description": "Stores global ad settings at /site_config/ads."
+    },
+    "/ad_units/{unitId}": {
+      "schema": { "$ref": "#/entities/AdUnit" },
+      "description": "Stores unlimited individual ad units across all placements and formats."
     }
   }
 }

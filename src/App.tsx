@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { Calculator, FileText, Image as ImageIcon, QrCode } from 'lucide-react';
 import { COPY } from './i18n';
-import type { Language, MonetizationSettings } from './types';
+import type { AdUnit, Language, MonetizationSettings } from './types';
 import {
   DEFAULT_MONETIZATION,
   mergeWithDefaultMonetization,
@@ -19,7 +19,7 @@ import {
   UtilityWorkspace,
   type ActiveToolId,
 } from './components/UtilityWorkspace';
-import { AdSlotRenderer } from './components/AdSlotRenderer';
+import { AdZoneStack } from './components/AdSlotRenderer';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import { GlobalAdScripts } from './components/GlobalAdScripts';
 import { LegalModal, type LegalDocType } from './components/LegalModal';
@@ -49,6 +49,7 @@ export default function App() {
   const [monetization, setMonetization] = useState<MonetizationSettings>(
     DEFAULT_MONETIZATION
   );
+  const [adUnits, setAdUnits] = useState<AdUnit[]>([]);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDocType>(null);
@@ -98,9 +99,30 @@ export default function App() {
       }
     );
 
+    const unitsQuery = query(
+      collection(db, 'ad_units'),
+      where('isPublic', '==', true),
+      limit(50)
+    );
+    const unsubUnits = onSnapshot(
+      unitsQuery,
+      (snapshot) => {
+        const list: AdUnit[] = [];
+        snapshot.forEach((docSnap) => {
+          list.push(docSnap.data() as AdUnit);
+        });
+        list.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+        setAdUnits(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'ad_units');
+      }
+    );
+
     return () => {
       unsubAuth();
       unsubAds();
+      unsubUnits();
     };
   }, []);
 
@@ -193,12 +215,15 @@ export default function App() {
       </header>
 
       <main id="top" className="flex-1">
-        {/* Top Leaderboard Ad Slot (Only visible when configured in backend Admin Panel) */}
-        {monetization.slots.top_leaderboard.mode !== 'off' && (
-          <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
-            <AdSlotRenderer slot={monetization.slots.top_leaderboard} compact />
-          </div>
-        )}
+        {/* Top Leaderboard Ad Stack */}
+        <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
+          <AdZoneStack
+            zone="top_leaderboard"
+            legacySlot={monetization.slots.top_leaderboard}
+            adUnits={adUnits}
+            compact
+          />
+        </div>
 
         {/* Unified Utility Workbench */}
         <UtilityWorkspace
@@ -207,16 +232,19 @@ export default function App() {
           isDark={isDark}
           onToggleDark={() => setIsDark((d) => !d)}
           monetization={monetization}
+          adUnits={adUnits}
           activeTool={activeTool}
           onSelectTool={setActiveTool}
         />
 
-        {/* Footer Ad Slot (Only visible when configured in backend Admin Panel) */}
-        {monetization.slots.footer_rectangle.mode !== 'off' && (
-          <div className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-8">
-            <AdSlotRenderer slot={monetization.slots.footer_rectangle} />
-          </div>
-        )}
+        {/* Footer Rectangle Ad Stack */}
+        <div className="mx-auto max-w-7xl px-4 pb-6 sm:px-6 lg:px-8">
+          <AdZoneStack
+            zone="footer_rectangle"
+            legacySlot={monetization.slots.footer_rectangle}
+            adUnits={adUnits}
+          />
+        </div>
       </main>
 
       {/* Quiet Footer with Compliance Links */}
@@ -307,7 +335,7 @@ export default function App() {
         </button>
       </nav>
 
-      <GlobalAdScripts monetization={monetization} />
+      <GlobalAdScripts monetization={monetization} adUnits={adUnits} />
 
       {/* Hidden Admin Panel Modal (triggered only by 10 clicks on the KitFlow brand logo) */}
       <AdminPanelModal
@@ -316,6 +344,7 @@ export default function App() {
         user={authUser}
         lang={lang}
         currentSettings={monetization}
+        adUnits={adUnits}
       />
 
       <LegalModal docType={legalDoc} onClose={() => setLegalDoc(null)} />
