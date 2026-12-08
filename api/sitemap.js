@@ -5,6 +5,7 @@ const TOOL_IDS = [
   'pdf',
   'invoice',
   'qr',
+  'age-calculator',
   'calculators',
   'text',
   'password',

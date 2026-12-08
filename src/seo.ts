@@ -70,15 +70,25 @@ export const TOOL_SEO: Record<ActiveToolId, ToolSeoEntry> = {
     keywords:
       'qr code generator, wifi qr code maker, whatsapp qr generator, vcard qr svg png, KitFlow',
   },
-  calculators: {
-    titleEn: 'Age, Loan EMI, BMI & VAT Discount Calculator | KitFlow',
-    titleBn: 'বয়স, লোন EMI, BMI ও ছাড় ক্যালকুলেটর | KitFlow',
+  'age-calculator': {
+    titleEn: 'Chronological Age, Job Limit & Milestone Calculator | KitFlow',
+    titleBn: 'প্রফেশনাল বয়স ক্যালকুলেটর (চাকরি ও জন্মদিন) | KitFlow',
     descriptionEn:
-      'Calculate exact job application age, monthly loan EMI amortization, BMI/BMR health metrics, and VAT or percentage discounts instantly.',
+      'Calculate exact age in years, months, days, and live seconds, verify govt job age limits, track life milestones, and compare two ages.',
     descriptionBn:
-      'চাকরির আবেদনের সঠিক বয়স, ব্যাংকের মাসিক কিস্তি (EMI), BMI/ক্যালরি এবং ভ্যাট বা ডিসকাউন্ট হিসাব করুন মুহূর্তেই।',
+      'বছর, মাস, দিন ও সেকেন্ড পর্যন্ত নিখুঁত বয়স হিসাব করুন, সরকারি/BCS চাকরির বয়সসীমা যাচাই ও পরবর্তী জন্মদিন দেখুন।',
     keywords:
-      'age calculator job, emi loan calculator, bmi bmr calculator, vat discount calculator, KitFlow',
+      'age calculator, chronological age, job age limit calculator, bcs age check, birthday countdown, age difference, KitFlow',
+  },
+  calculators: {
+    titleEn: 'Loan EMI, BMI/BMR & VAT Discount Calculator | KitFlow',
+    titleBn: 'লোন EMI, BMI/স্বাস্থ্য ও ছাড় ক্যালকুলেটর | KitFlow',
+    descriptionEn:
+      'Calculate monthly loan EMI amortization, BMI/BMR health metrics, and VAT or percentage discounts instantly in your browser.',
+    descriptionBn:
+      'ব্যাংকের মাসিক কিস্তি (EMI), BMI/ক্যালরি এবং ভ্যাট বা ডিসকাউন্ট হিসাব করুন মুহূর্তেই।',
+    keywords:
+      'emi loan calculator, bmi bmr calculator, vat discount calculator, amortization schedule, KitFlow',
   },
   text: {
     titleEn: 'Word Counter, Find & Replace & Text Cleaner | KitFlow',

@@ -78,19 +78,15 @@ export const SeoDirectorySection: React.FC<SeoDirectorySectionProps> = ({
                       e.preventDefault();
                       onSelectTool(tool.id);
                     }}
-                    className={`group flex flex-col justify-between rounded-xl border p-3 transition-colors ${
+                    className={`group flex flex-col justify-between rounded-xl border p-3 transition-all ${
                       isActive
-                        ? 'border-blue-600 bg-blue-50/70 dark:border-blue-500 dark:bg-blue-950/40'
-                        : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-slate-700'
+                        ? `border-transparent ${tool.activeRowClass}`
+                        : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 hover:bg-white dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-slate-700'
                     }`}
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2.5">
                       <span
-                        className={
-                          isActive
-                            ? 'text-blue-700 dark:text-blue-400'
-                            : 'text-slate-500 group-hover:text-blue-700 dark:text-slate-400 dark:group-hover:text-blue-400'
-                        }
+                        className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${tool.iconBoxClass}`}
                       >
                         {tool.icon}
                       </span>
@@ -98,7 +94,7 @@ export const SeoDirectorySection: React.FC<SeoDirectorySectionProps> = ({
                         {lang === 'bn' ? tool.titleBn : tool.titleEn}
                       </h3>
                     </div>
-                    <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                    <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
                       {lang === 'bn' ? tool.subtitleBn : tool.subtitleEn}
                     </p>
                   </a>

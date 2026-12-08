@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
-import { Calculator, FileText, Image as ImageIcon, QrCode } from 'lucide-react';
+import { Cake, FileText, Image as ImageIcon, Menu, QrCode } from 'lucide-react';
 import { COPY } from './i18n';
 import type { AdUnit, Language, MonetizationSettings } from './types';
 import {
@@ -74,6 +74,8 @@ export default function App() {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDocType>(null);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
 
   const logoClickCountRef = useRef(0);
   const logoResetTimerRef = useRef<number | null>(null);
@@ -192,63 +194,55 @@ export default function App() {
   const t = COPY[lang];
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 pb-14 text-slate-900 md:pb-0 dark:bg-[#090D16] dark:text-slate-100">
-      {/* Top Bar Contract: Strict 3 zones separated by gap-8 */}
-      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0C1220]">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-8 px-4 py-3.5 sm:px-6 lg:px-8">
-          {/* Zone 1: Single-line brand wordmark (10 clicks opens hidden Admin Panel) */}
-          <button
-            type="button"
-            onClick={handleLogoSecretClick}
-            className="flex cursor-default select-none items-center gap-2.5 text-left text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus:outline-none dark:text-white"
-          >
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-blue-700 text-xs font-bold text-white dark:bg-blue-600">
-              K
-            </span>
-            <span>KitFlow</span>
-          </button>
+    <div className="flex min-h-screen flex-col bg-gradient-to-b from-slate-50 via-indigo-50/25 to-slate-50 pb-14 text-slate-900 md:pb-0 dark:from-[#080C16] dark:via-[#0B1222] dark:to-[#080C16] dark:text-slate-100">
+      {/* Subtle Top Gradient Accent Strip */}
+      <div className="h-1 w-full bg-gradient-to-r from-blue-600 via-violet-600 to-rose-500" />
 
-          {/* Zone 2: 4 concise single-line nav actions */}
-          <nav
-            aria-label="Primary navigation"
-            className="hidden items-center gap-7 text-sm font-medium text-slate-600 md:flex dark:text-slate-300"
-          >
+      {/* Clean Top Bar: Sidebar Menu Toggle + Brand Wordmark on Left | Primary CTA on Right */}
+      <header className="border-b border-slate-200/90 bg-white/95 backdrop-blur-xs dark:border-slate-800 dark:bg-[#0C1220]/95">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            {/* Mobile & Tablet Drawer Trigger */}
             <button
               type="button"
-              onClick={() => openTool('image')}
-              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 dark:hover:text-white"
+              onClick={() => setMobileDrawerOpen(true)}
+              aria-label={lang === 'bn' ? 'সব টুলস মেনু খুলুন' : 'Open tools menu'}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-semibold text-indigo-800 transition-colors hover:bg-indigo-100 lg:hidden dark:border-indigo-900/60 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
             >
-              {lang === 'bn' ? 'ছবি ও মিডিয়া' : 'Photo & Media'}
+              <Menu className="h-4 w-4" />
+              <span>{lang === 'bn' ? 'মেনু' : 'Menu'}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => openTool('pdf')}
-              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 dark:hover:text-white"
-            >
-              {lang === 'bn' ? 'PDF ও ডকুমেন্ট' : 'PDF Studio'}
-            </button>
-            <button
-              type="button"
-              onClick={() => openTool('qr')}
-              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 dark:hover:text-white"
-            >
-              {lang === 'bn' ? 'QR কোড' : 'QR Studio'}
-            </button>
-            <button
-              type="button"
-              onClick={() => openTool('calculators')}
-              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 dark:hover:text-white"
-            >
-              {lang === 'bn' ? 'হিসাব ও টেক্সট' : 'Calc & Text'}
-            </button>
-          </nav>
 
-          {/* Zone 3: 1 primary CTA */}
+            {/* Desktop Sidebar Toggle */}
+            <button
+              type="button"
+              onClick={() => setDesktopSidebarOpen((prev) => !prev)}
+              aria-expanded={desktopSidebarOpen}
+              aria-label={lang === 'bn' ? 'সাইডবার মেনু চালু/বন্ধ' : 'Toggle tools sidebar'}
+              className="hidden min-h-[40px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-semibold text-indigo-800 transition-colors hover:bg-indigo-100 lg:inline-flex dark:border-indigo-900/60 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
+            >
+              <Menu className="h-4 w-4" />
+              <span>{lang === 'bn' ? 'টুলস মেনু' : 'Tools Menu'}</span>
+            </button>
+
+            {/* Single-line brand wordmark (10 clicks opens hidden Admin Panel) */}
+            <button
+              type="button"
+              onClick={handleLogoSecretClick}
+              className="flex cursor-default select-none items-center gap-2.5 text-left text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus:outline-none dark:text-white"
+            >
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-xs font-bold text-white shadow-xs">
+                K
+              </span>
+              <span>KitFlow</span>
+            </button>
+          </div>
+
           <div className="flex items-center shrink-0">
             <button
               type="button"
               onClick={() => openTool('invoice')}
-              className="inline-flex min-h-[38px] items-center justify-center rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap shrink-0 dark:bg-blue-600 dark:hover:bg-blue-500"
+              className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:from-blue-700 hover:to-indigo-700 whitespace-nowrap shrink-0"
             >
               {lang === 'bn' ? 'ইনভয়েস PDF' : 'New Invoice'}
             </button>
@@ -277,6 +271,9 @@ export default function App() {
           adUnits={adUnits}
           activeTool={activeTool}
           onSelectTool={setActiveTool}
+          mobileDrawerOpen={mobileDrawerOpen}
+          onCloseMobileDrawer={() => setMobileDrawerOpen(false)}
+          desktopSidebarOpen={desktopSidebarOpen}
         />
 
         {/* Semantic Tool Directory & FAQ for Search Indexing */}
@@ -329,58 +326,71 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Mobile Bottom Navigation Bar (<= 56px height, zero admin/ad links) */}
+      {/* Mobile Bottom Navigation Bar: Color-Coded Quick Tools + Sidebar Menu Button */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-40 grid h-14 grid-cols-4 border-t border-slate-200 bg-white/95 backdrop-blur-sm md:hidden dark:border-slate-800 dark:bg-[#0C1220]/95"
+        className="fixed inset-x-0 bottom-0 z-40 grid h-14 grid-cols-5 border-t border-slate-200 bg-white/95 backdrop-blur-sm md:hidden dark:border-slate-800 dark:bg-[#0C1220]/95"
       >
         <button
           type="button"
           onClick={() => openTool('image')}
           className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-            activeTool === 'image' || activeTool === 'video' || activeTool === 'yt-thumb'
-              ? 'text-blue-700 dark:text-blue-400'
+            activeTool === 'image'
+              ? 'text-indigo-700 dark:text-indigo-400'
               : 'text-slate-600 dark:text-slate-400'
           }`}
         >
           <ImageIcon className="h-4 w-4" />
-          <span className="max-w-[72px] truncate">{lang === 'bn' ? 'ছবি/মিডিয়া' : 'Media'}</span>
+          <span className="max-w-[64px] truncate">{lang === 'bn' ? 'ছবি' : 'Photo'}</span>
         </button>
         <button
           type="button"
           onClick={() => openTool('pdf')}
           className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-            activeTool === 'pdf' || activeTool === 'invoice'
-              ? 'text-blue-700 dark:text-blue-400'
+            activeTool === 'pdf'
+              ? 'text-violet-700 dark:text-violet-400'
               : 'text-slate-600 dark:text-slate-400'
           }`}
         >
           <FileText className="h-4 w-4" />
-          <span className="max-w-[72px] truncate">{lang === 'bn' ? 'PDF/বিল' : 'PDF/Biz'}</span>
+          <span className="max-w-[64px] truncate">PDF</span>
         </button>
         <button
           type="button"
           onClick={() => openTool('qr')}
           className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
             activeTool === 'qr'
-              ? 'text-blue-700 dark:text-blue-400'
+              ? 'text-emerald-700 dark:text-emerald-400'
               : 'text-slate-600 dark:text-slate-400'
           }`}
         >
           <QrCode className="h-4 w-4" />
-          <span className="max-w-[72px] truncate">{lang === 'bn' ? 'QR কোড' : 'QR'}</span>
+          <span className="max-w-[64px] truncate">QR</span>
         </button>
         <button
           type="button"
-          onClick={() => openTool('calculators')}
+          onClick={() => openTool('age-calculator')}
           className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-            activeTool === 'calculators' || activeTool === 'text' || activeTool === 'password'
-              ? 'text-blue-700 dark:text-blue-400'
+            activeTool === 'age-calculator'
+              ? 'text-rose-600 dark:text-rose-400'
               : 'text-slate-600 dark:text-slate-400'
           }`}
         >
-          <Calculator className="h-4 w-4" />
-          <span className="max-w-[72px] truncate">{lang === 'bn' ? 'হিসাব' : 'Calc'}</span>
+          <Cake className="h-4 w-4" />
+          <span className="max-w-[64px] truncate">{lang === 'bn' ? 'বয়স' : 'Age'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileDrawerOpen(true)}
+          aria-expanded={mobileDrawerOpen}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
+            mobileDrawerOpen
+              ? 'text-blue-700 dark:text-blue-400'
+              : 'text-slate-800 dark:text-slate-200'
+          }`}
+        >
+          <Menu className="h-4 w-4" />
+          <span className="max-w-[64px] truncate">{lang === 'bn' ? 'সব মেনু' : 'Menu'}</span>
         </button>
       </nav>
 

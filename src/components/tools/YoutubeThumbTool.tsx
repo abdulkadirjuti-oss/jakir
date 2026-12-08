@@ -1,5 +1,15 @@
-import React, { useState } from 'react';
-import { AlertCircle, Check, ClipboardPaste, Copy, Download, Loader2, Search, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  Check,
+  ClipboardPaste,
+  Copy,
+  Download,
+  Loader2,
+  Maximize2,
+  Search,
+  X,
+} from 'lucide-react';
 import type { Language } from '../../types';
 import { extractYouTubeVideoId } from '../../utils/browserMedia';
 
@@ -8,27 +18,318 @@ interface YoutubeThumbToolProps {
   onRequestDownload: (blob: Blob, filename: string, label: string) => void;
 }
 
-interface ThumbVariant {
+type VideoAspectKey = '16:9' | '9:16' | '4:3' | '1:1' | '21:9';
+type RatioMode = 'auto' | VideoAspectKey;
+
+interface AspectSpec {
+  key: VideoAspectKey;
+  ratio: number;
+  labelEn: string;
+  labelBn: string;
+  cssAspect: string;
+  tiers: Array<{ id: string; labelEn: string; labelBn: string; width: number; height: number }>;
+}
+
+const ASPECT_SPECS: Record<VideoAspectKey, AspectSpec> = {
+  '16:9': {
+    key: '16:9',
+    ratio: 16 / 9,
+    labelEn: '16:9 Widescreen',
+    labelBn: '16:9 ওয়াইডস্ক্রিন (Standard)',
+    cssAspect: '16 / 9',
+    tiers: [
+      { id: 'maxhd', labelEn: 'Full HD Cover', labelBn: 'আল্ট্রা HD (16:9)', width: 1280, height: 720 },
+      { id: 'hd', labelEn: 'High Resolution', labelBn: 'হাই কোয়ালিটি HD', width: 960, height: 540 },
+      { id: 'sd', labelEn: 'Standard Web', labelBn: 'স্ট্যান্ডার্ড (16:9)', width: 640, height: 360 },
+      { id: 'compact', labelEn: 'Compact Preview', labelBn: 'ছোট সাইজ (16:9)', width: 320, height: 180 },
+    ],
+  },
+  '9:16': {
+    key: '9:16',
+    ratio: 9 / 16,
+    labelEn: '9:16 Shorts / Vertical',
+    labelBn: '9:16 Shorts / ভার্টিক্যাল',
+    cssAspect: '9 / 16',
+    tiers: [
+      { id: 'maxhd', labelEn: 'Shorts HD Portrait', labelBn: 'Shorts HD (9:16)', width: 720, height: 1280 },
+      { id: 'hd', labelEn: 'High Portrait', labelBn: 'হাই পোর্ট্রেট (9:16)', width: 540, height: 960 },
+      { id: 'sd', labelEn: 'Standard Portrait', labelBn: 'স্ট্যান্ডার্ড (9:16)', width: 405, height: 720 },
+      { id: 'compact', labelEn: 'Compact Portrait', labelBn: 'ছোট সাইজ (9:16)', width: 270, height: 480 },
+    ],
+  },
+  '4:3': {
+    key: '4:3',
+    ratio: 4 / 3,
+    labelEn: '4:3 Classic',
+    labelBn: '4:3 ক্লাসিক',
+    cssAspect: '4 / 3',
+    tiers: [
+      { id: 'maxhd', labelEn: 'Max 4:3 HD', labelBn: 'আল্ট্রা 4:3 HD', width: 1024, height: 768 },
+      { id: 'hd', labelEn: 'High 4:3', labelBn: 'হাই 4:3', width: 800, height: 600 },
+      { id: 'sd', labelEn: 'Standard 4:3', labelBn: 'স্ট্যান্ডার্ড 4:3', width: 640, height: 480 },
+      { id: 'compact', labelEn: 'Compact 4:3', labelBn: 'ছোট সাইজ 4:3', width: 480, height: 360 },
+    ],
+  },
+  '1:1': {
+    key: '1:1',
+    ratio: 1,
+    labelEn: '1:1 Square',
+    labelBn: '1:1 স্কয়ার',
+    cssAspect: '1 / 1',
+    tiers: [
+      { id: 'maxhd', labelEn: 'Square Ultra HD', labelBn: 'স্কয়ার আল্ট্রা HD', width: 1080, height: 1080 },
+      { id: 'hd', labelEn: 'Square HD', labelBn: 'স্কয়ার HD', width: 720, height: 720 },
+      { id: 'sd', labelEn: 'Square Standard', labelBn: 'স্কয়ার স্ট্যান্ডার্ড', width: 480, height: 480 },
+      { id: 'compact', labelEn: 'Square Compact', labelBn: 'স্কয়ার ছোট', width: 320, height: 320 },
+    ],
+  },
+  '21:9': {
+    key: '21:9',
+    ratio: 21 / 9,
+    labelEn: '21:9 Cinema',
+    labelBn: '21:9 সিনেমা ওয়াইড',
+    cssAspect: '21 / 9',
+    tiers: [
+      { id: 'maxhd', labelEn: 'Cinema Ultra HD', labelBn: 'সিনেমা আল্ট্রা HD', width: 1280, height: 548 },
+      { id: 'hd', labelEn: 'Cinema HD', labelBn: 'সিনেমা HD', width: 960, height: 411 },
+      { id: 'sd', labelEn: 'Cinema Standard', labelBn: 'সিনেমা স্ট্যান্ডার্ড', width: 640, height: 274 },
+      { id: 'compact', labelEn: 'Cinema Compact', labelBn: 'সিনেমা ছোট', width: 420, height: 180 },
+    ],
+  },
+};
+
+interface ContentRect {
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+}
+
+function classifyNumericRatio(r: number): VideoAspectKey {
+  if (r <= 0.72) return '9:16';
+  if (r <= 1.15) return '1:1';
+  if (r <= 1.52) return '4:3';
+  if (r >= 2.08) return '21:9';
+  return '16:9';
+}
+
+function detectActiveBounds(img: HTMLImageElement): {
+  bounds: ContentRect;
+  pixelRatio: VideoAspectKey | null;
+} {
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  const full: ContentRect = { sx: 0, sy: 0, sw: w, sh: h };
+
+  try {
+    const sampleW = Math.min(320, w);
+    const scale = sampleW / w;
+    const sampleH = Math.max(1, Math.round(h * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = sampleW;
+    canvas.height = sampleH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return { bounds: full, pixelRatio: null };
+    ctx.drawImage(img, 0, 0, sampleW, sampleH);
+    const data = ctx.getImageData(0, 0, sampleW, sampleH).data;
+
+    const isDarkPixel = (x: number, y: number) => {
+      const idx = (y * sampleW + x) * 4;
+      return data[idx] < 16 && data[idx + 1] < 16 && data[idx + 2] < 16;
+    };
+
+    const isColBlack = (x: number) => {
+      for (let y = 4; y < sampleH - 4; y += 3) {
+        if (!isDarkPixel(x, y)) return false;
+      }
+      return true;
+    };
+
+    const isRowBlack = (y: number) => {
+      for (let x = 4; x < sampleW - 4; x += 3) {
+        if (!isDarkPixel(x, y)) return false;
+      }
+      return true;
+    };
+
+    let left = 0;
+    while (left < sampleW * 0.4 && isColBlack(left)) left++;
+    let right = sampleW - 1;
+    while (right > sampleW * 0.6 && isColBlack(right)) right--;
+
+    let top = 0;
+    while (top < sampleH * 0.35 && isRowBlack(top)) top++;
+    let bottom = sampleH - 1;
+    while (bottom > sampleH * 0.65 && isRowBlack(bottom)) bottom--;
+
+    const activeW = right - left + 1;
+    const activeH = bottom - top + 1;
+    const hasSideBars = left >= sampleW * 0.08 && sampleW - 1 - right >= sampleW * 0.08;
+    const hasTopBottomBars = top >= sampleH * 0.06 && sampleH - 1 - bottom >= sampleH * 0.06;
+
+    const cleanLeft = hasSideBars ? Math.round(left / scale) : 0;
+    const cleanRight = hasSideBars ? Math.round((right + 1) / scale) : w;
+    const cleanTop = hasTopBottomBars ? Math.round(top / scale) : 0;
+    const cleanBottom = hasTopBottomBars ? Math.round((bottom + 1) / scale) : h;
+
+    const bounds: ContentRect = {
+      sx: cleanLeft,
+      sy: cleanTop,
+      sw: Math.max(16, cleanRight - cleanLeft),
+      sh: Math.max(16, cleanBottom - cleanTop),
+    };
+
+    if ((hasSideBars || hasTopBottomBars) && activeW > sampleW * 0.2 && activeH > sampleH * 0.2) {
+      return {
+        bounds,
+        pixelRatio: classifyNumericRatio(bounds.sw / bounds.sh),
+      };
+    }
+
+    return { bounds: full, pixelRatio: null };
+  } catch {
+    return { bounds: full, pixelRatio: null };
+  }
+}
+
+function renderCroppedVariantDataUrl(
+  img: HTMLImageElement,
+  bounds: ContentRect,
+  targetW: number,
+  targetH: number,
+  mime: string,
+  quality: number
+): Promise<{ dataUrl: string; blob: Blob }> {
+  return new Promise((resolve, reject) => {
+    const targetRatio = targetW / targetH;
+    const srcRatio = bounds.sw / bounds.sh;
+
+    let cropX = bounds.sx;
+    let cropY = bounds.sy;
+    let cropW = bounds.sw;
+    let cropH = bounds.sh;
+
+    if (srcRatio > targetRatio) {
+      cropW = bounds.sh * targetRatio;
+      cropX = bounds.sx + (bounds.sw - cropW) / 2;
+    } else if (srcRatio < targetRatio) {
+      cropH = bounds.sw / targetRatio;
+      cropY = bounds.sy + (bounds.sh - cropH) / 2;
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      reject(new Error('Canvas context unavailable'));
+      return;
+    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
+
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          reject(new Error('Export failed'));
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          resolve({ dataUrl: String(reader.result || ''), blob });
+        };
+        reader.onerror = () => resolve({ dataUrl: canvas.toDataURL(mime, quality), blob });
+        reader.readAsDataURL(blob);
+      },
+      mime,
+      quality
+    );
+  });
+}
+
+async function loadBestSourceImage(videoId: string): Promise<{
+  img: HTMLImageElement;
+  sourceUrl: string;
+  allUrls: Record<string, string>;
+}> {
+  const candidates = [
+    { key: 'maxhd', url: `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg` },
+    { key: 'hd', url: `https://i.ytimg.com/vi/${videoId}/sddefault.jpg` },
+    { key: 'sd', url: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` },
+    { key: 'compact', url: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg` },
+  ];
+
+  const allUrls: Record<string, string> = {};
+  for (const c of candidates) allUrls[c.key] = c.url;
+
+  for (const cand of candidates) {
+    try {
+      const res = await fetch(cand.url, { mode: 'cors' });
+      if (!res.ok) continue;
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('Decode error'));
+          el.src = objUrl;
+        });
+        // YouTube returns a 120x90 grey placeholder when maxresdefault doesn't exist
+        if (img.naturalWidth > 160) {
+          return { img, sourceUrl: cand.url, allUrls };
+        }
+        URL.revokeObjectURL(objUrl);
+      } catch {
+        URL.revokeObjectURL(objUrl);
+      }
+    } catch {
+      // try next resolution
+    }
+  }
+
+  throw new Error('Could not fetch thumbnails for this YouTube link.');
+}
+
+interface RenderedThumbItem {
   id: string;
   label: string;
-  dimensions: string;
-  url: string;
+  width: number;
+  height: number;
+  previewUrl: string;
+  directCdnUrl: string;
+  blob: Blob;
 }
 
 export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequestDownload }) => {
   const [urlInput, setUrlInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [videoInfo, setVideoInfo] = useState<{
+
+  const [videoMeta, setVideoMeta] = useState<{
     videoId: string;
     title: string;
     author: string;
-    thumbs: ThumbVariant[];
+    detectedRatio: VideoAspectKey;
+    detectionNote: string;
+    sourceImg: HTMLImageElement;
+    contentBounds: ContentRect;
+    cdnUrls: Record<string, string>;
   } | null>(null);
+
+  const [ratioMode, setRatioMode] = useState<RatioMode>('auto');
   const [downloadFmt, setDownloadFmt] = useState<'jpg' | 'png' | 'webp'>('jpg');
   const [exportQuality, setExportQuality] = useState<number>(94);
-  const [savingId, setSavingId] = useState<string | null>(null);
+  const [renderedThumbs, setRenderedThumbs] = useState<RenderedThumbItem[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const activeRatioKey: VideoAspectKey = useMemo(() => {
+    if (ratioMode !== 'auto') return ratioMode;
+    return videoMeta?.detectedRatio || '16:9';
+  }, [ratioMode, videoMeta]);
+
+  const activeSpec = ASPECT_SPECS[activeRatioKey];
 
   const handleFetchThumbs = async (raw?: string) => {
     const target = (raw ?? urlInput).trim();
@@ -44,55 +345,129 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
 
     setLoading(true);
     setError(null);
+    setRatioMode('auto');
 
     try {
+      const isShortsUrl = /\/shorts\//i.test(target);
       let title = `YouTube Video (${videoId})`;
       let author = 'YouTube';
+      let embedRatio: VideoAspectKey | null = isShortsUrl ? '9:16' : null;
+
       try {
         const res = await fetch(
           `https://noembed.com/embed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}`
         );
         if (res.ok) {
-          const data = (await res.json()) as { title?: string; author_name?: string };
+          const data = (await res.json()) as {
+            title?: string;
+            author_name?: string;
+            width?: number;
+            height?: number;
+          };
           if (data.title) title = data.title;
           if (data.author_name) author = data.author_name;
+          if (!embedRatio && data.width && data.height && data.width > 0 && data.height > 0) {
+            embedRatio = classifyNumericRatio(data.width / data.height);
+          }
         }
       } catch {
-        // fallback gracefully
+        // continue with image inspection
       }
 
-      const candidates: ThumbVariant[] = [
-        {
-          id: 'maxres',
-          label: lang === 'bn' ? 'আল্ট্রা HD (Max Resolution)' : 'Max Resolution HD',
-          dimensions: '1280×720',
-          url: `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`,
-        },
-        {
-          id: 'sd',
-          label: lang === 'bn' ? 'স্ট্যান্ডার্ড HD (SD)' : 'Standard Definition',
-          dimensions: '640×480',
-          url: `https://i.ytimg.com/vi/${videoId}/sddefault.jpg`,
-        },
-        {
-          id: 'hq',
-          label: lang === 'bn' ? 'হাই কোয়ালিটি (HQ)' : 'High Quality',
-          dimensions: '480×360',
-          url: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-        },
-        {
-          id: 'mq',
-          label: lang === 'bn' ? 'মিডিয়াম (16:9)' : 'Medium 16:9',
-          dimensions: '320×180',
-          url: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
-        },
-      ];
+      const { img, allUrls } = await loadBestSourceImage(videoId);
+      const { bounds, pixelRatio } = detectActiveBounds(img);
 
-      setVideoInfo({ videoId, title, author, thumbs: candidates });
+      // Priority: explicit /shorts/ URL -> pixel-trimmed bar ratio -> oEmbed ratio -> 16:9 default
+      let detectedRatio: VideoAspectKey = '16:9';
+      let detectionNote = lang === 'bn' ? 'স্বয়ংক্রিয় 16:9 শনাক্ত' : 'Auto-detected 16:9';
+
+      if (isShortsUrl) {
+        detectedRatio = '9:16';
+        detectionNote =
+          lang === 'bn' ? 'Shorts লিঙ্ক থেকে 9:16 শনাক্ত' : 'Detected 9:16 from Shorts URL';
+      } else if (pixelRatio && pixelRatio !== '16:9') {
+        detectedRatio = pixelRatio;
+        detectionNote =
+          lang === 'bn'
+            ? `ভিডিওর কালো বর্ডার বাদ দিয়ে ${pixelRatio} শনাক্ত`
+            : `Detected ${pixelRatio} from active video frame`;
+      } else if (embedRatio) {
+        detectedRatio = embedRatio;
+        detectionNote =
+          lang === 'bn'
+            ? `ভিডিও মেটাডেটা থেকে ${embedRatio} শনাক্ত`
+            : `Detected ${embedRatio} from video metadata`;
+      }
+
+      setVideoMeta({
+        videoId,
+        title,
+        author,
+        detectedRatio,
+        detectionNote,
+        sourceImg: img,
+        contentBounds: bounds,
+        cdnUrls: allUrls,
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : lang === 'bn'
+            ? 'থাম্বনেইল লোড করা যায়নি। লিঙ্কটি ঠিক আছে কিনা দেখুন।'
+            : 'Unable to load thumbnails for this link.'
+      );
+      setVideoMeta(null);
+      setRenderedThumbs([]);
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!videoMeta) {
+      setRenderedThumbs([]);
+      return;
+    }
+
+    let active = true;
+    const mime =
+      downloadFmt === 'png' ? 'image/png' : downloadFmt === 'webp' ? 'image/webp' : 'image/jpeg';
+    const quality = exportQuality / 100;
+
+    const buildAll = async () => {
+      const items: RenderedThumbItem[] = [];
+      for (const tier of activeSpec.tiers) {
+        try {
+          const { dataUrl, blob } = await renderCroppedVariantDataUrl(
+            videoMeta.sourceImg,
+            videoMeta.contentBounds,
+            tier.width,
+            tier.height,
+            mime,
+            quality
+          );
+          items.push({
+            id: tier.id,
+            label: lang === 'bn' ? tier.labelBn : tier.labelEn,
+            width: tier.width,
+            height: tier.height,
+            previewUrl: dataUrl,
+            directCdnUrl: videoMeta.cdnUrls[tier.id] || videoMeta.cdnUrls.maxhd,
+            blob,
+          });
+        } catch {
+          // skip failed tier
+        }
+      }
+      if (active) setRenderedThumbs(items);
+    };
+
+    buildAll();
+    return () => {
+      active = false;
+    };
+  }, [videoMeta, activeSpec, downloadFmt, exportQuality, lang]);
 
   const handlePaste = async () => {
     try {
@@ -106,9 +481,9 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
     }
   };
 
-  const handleCopyUrl = async (thumb: ThumbVariant) => {
+  const handleCopyUrl = async (thumb: RenderedThumbItem) => {
     try {
-      await navigator.clipboard.writeText(thumb.url);
+      await navigator.clipboard.writeText(thumb.directCdnUrl);
       setCopiedId(thumb.id);
       setTimeout(() => setCopiedId(null), 1600);
     } catch {
@@ -116,57 +491,16 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
     }
   };
 
-  const handleSaveThumb = async (thumb: ThumbVariant) => {
-    if (!videoInfo) return;
-    setSavingId(thumb.id);
-    setError(null);
-
-    try {
-      const response = await fetch(thumb.url, { mode: 'cors' });
-      if (!response.ok) {
-        throw new Error('This resolution is unavailable for this video; try SD or HQ.');
-      }
-      const origBlob = await response.blob();
-
-      let finalBlob = origBlob;
-      if (downloadFmt !== 'jpg' || exportQuality < 94) {
-        const objUrl = URL.createObjectURL(origBlob);
-        try {
-          const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-            const el = new Image();
-            el.onload = () => resolve(el);
-            el.onerror = () => reject(new Error('Image decode failed'));
-            el.src = objUrl;
-          });
-          const canvas = document.createElement('canvas');
-          canvas.width = img.naturalWidth;
-          canvas.height = img.naturalHeight;
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(img, 0, 0);
-            const mime =
-              downloadFmt === 'png' ? 'image/png' : downloadFmt === 'webp' ? 'image/webp' : 'image/jpeg';
-            const converted = await new Promise<Blob | null>((resolve) =>
-              canvas.toBlob((b) => resolve(b), mime, exportQuality / 100)
-            );
-            if (converted) finalBlob = converted;
-          }
-        } finally {
-          URL.revokeObjectURL(objUrl);
-        }
-      }
-
-      const safeTitle = videoInfo.title.replace(/[<>:"/\\|?*]/g, '').slice(0, 60) || videoInfo.videoId;
-      onRequestDownload(
-        finalBlob,
-        `${safeTitle}-${thumb.id}.${downloadFmt}`,
-        `${thumb.label} (${downloadFmt.toUpperCase()})`
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to download thumbnail.');
-    } finally {
-      setSavingId(null);
-    }
+  const handleDownloadThumb = (thumb: RenderedThumbItem) => {
+    if (!videoMeta) return;
+    const safeTitle =
+      videoMeta.title.replace(/[<>:"/\\|?*]/g, '').slice(0, 60) || videoMeta.videoId;
+    const ratioTag = activeRatioKey.replace(':', 'x');
+    onRequestDownload(
+      thumb.blob,
+      `${safeTitle}-${ratioTag}-${thumb.width}x${thumb.height}.${downloadFmt}`,
+      `${thumb.label} (${thumb.width}×${thumb.height} ${downloadFmt.toUpperCase()})`
+    );
   };
 
   return (
@@ -174,13 +508,13 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
       <div className="border-b border-slate-200 pb-5 dark:border-slate-800">
         <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
           {lang === 'bn'
-            ? 'অ্যাডভান্সড YouTube HD থাম্বনেইল ডাউনলোডার ও কনভার্টার'
-            : 'Advanced YouTube HD Thumbnail Grabber & Converter'}
+            ? 'YouTube স্মার্ট-রেশিও থাম্বনেইল ডাউনলোডার'
+            : 'YouTube Smart-Ratio Thumbnail Studio'}
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
           {lang === 'bn'
-            ? 'যেকোনো YouTube ভিডিও বা Shorts-এর লিঙ্ক দিয়ে 1280×720 থেকে 320×180 পর্যন্ত সবগুলো কভার ছবি প্রিভিউ দেখুন, লিঙ্ক কপি করুন অথবা JPG, PNG ও WebP-তে সেভ করুন।'
-            : 'Inspect all 4 YouTube thumbnail resolutions (1280×720 to 320×180), copy direct CDN links, customize compression quality, and convert to JPG, PNG, or WebP.'}
+            ? 'আপনি যে রেশিওর YouTube ভিডিও বা Shorts-এর লিঙ্ক দেবেন (16:9, 9:16 Shorts, 4:3, 1:1 বা 21:9), কালো বর্ডার বাদ দিয়ে ঠিক সেই রেশিওতেই HD থাম্বনেইল তৈরি ও ডাউনলোড হবে।'
+            : 'Automatically detects your video aspect ratio (16:9, 9:16 Shorts, 4:3, 1:1, or 21:9), trims black bars, and renders clean thumbnails in that exact ratio.'}
         </p>
       </div>
 
@@ -199,7 +533,7 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
               setUrlInput(e.target.value);
               if (error) setError(null);
             }}
-            placeholder="https://www.youtube.com/watch?v=... or youtu.be/..."
+            placeholder="https://www.youtube.com/watch?v=... or youtube.com/shorts/..."
             className="h-12 w-full rounded-xl border border-slate-300 bg-slate-50 pl-4 pr-20 text-sm text-slate-900 focus:border-blue-700 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
           />
           <div className="absolute right-2">
@@ -208,7 +542,8 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
                 type="button"
                 onClick={() => {
                   setUrlInput('');
-                  setVideoInfo(null);
+                  setVideoMeta(null);
+                  setRenderedThumbs([]);
                 }}
                 className="inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-200/70 dark:text-slate-400"
               >
@@ -231,7 +566,7 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
         <button
           type="submit"
           disabled={loading}
-          className="inline-flex h-12 min-w-[156px] items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60 whitespace-nowrap shrink-0 dark:bg-blue-600"
+          className="inline-flex h-12 min-w-[164px] shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60 whitespace-nowrap dark:bg-blue-600"
         >
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
           <span>{lang === 'bn' ? 'থাম্বনেইল খুঁজুন' : 'Get Thumbnails'}</span>
@@ -245,13 +580,19 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
         </div>
       )}
 
-      {videoInfo && (
-        <div className="space-y-4 border-t border-slate-200 pt-5 dark:border-slate-800">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">{videoInfo.title}</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                YouTube · {videoInfo.author} · ID: {videoInfo.videoId}
+      {videoMeta && (
+        <div className="space-y-5 border-t border-slate-200 pt-5 dark:border-slate-800">
+          {/* Video Title + Controls */}
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0">
+              <h3 className="truncate text-base font-bold text-slate-900 dark:text-white">
+                {videoMeta.title}
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                {videoMeta.author} · {videoMeta.detectionNote} ·{' '}
+                <span className="font-semibold text-blue-700 dark:text-blue-400">
+                  {lang === 'bn' ? activeSpec.labelBn : activeSpec.labelEn}
+                </span>
               </p>
             </div>
 
@@ -294,37 +635,94 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {videoInfo.thumbs.map((thumb) => (
+          {/* Aspect Ratio Switcher (Auto-Detected by Default) */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/50">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
+              <Maximize2 className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
+              <span>
+                {lang === 'bn' ? 'আউটপুট রেশিও:' : 'Output Aspect Ratio:'}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-200/70 p-1 dark:bg-slate-800">
+              {(
+                [
+                  {
+                    id: 'auto',
+                    label:
+                      lang === 'bn'
+                        ? `অটো (${videoMeta.detectedRatio})`
+                        : `Auto (${videoMeta.detectedRatio})`,
+                  },
+                  { id: '16:9', label: '16:9' },
+                  { id: '9:16', label: '9:16 Shorts' },
+                  { id: '4:3', label: '4:3' },
+                  { id: '1:1', label: '1:1' },
+                  { id: '21:9', label: '21:9' },
+                ] as const
+              ).map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setRatioMode(r.id)}
+                  className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    ratioMode === r.id
+                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  }`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Dynamic Ratio Thumbnail Grid */}
+          <div
+            className={`grid grid-cols-1 gap-4 ${
+              activeRatioKey === '9:16'
+                ? 'sm:grid-cols-2 lg:grid-cols-4'
+                : 'sm:grid-cols-2'
+            }`}
+          >
+            {renderedThumbs.map((thumb) => (
               <div
                 key={thumb.id}
                 className="flex flex-col justify-between overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/60"
               >
-                <div className="aspect-video bg-slate-200 dark:bg-slate-900">
-                  <img
-                    src={thumb.url}
-                    alt={`${videoInfo.title} ${thumb.dimensions}`}
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
-                  />
+                <div className="flex items-center justify-center bg-slate-200/70 p-2 dark:bg-slate-900">
+                  <div
+                    className="w-full overflow-hidden rounded-lg bg-slate-950"
+                    style={{
+                      aspectRatio: activeSpec.cssAspect,
+                      maxHeight: activeRatioKey === '9:16' ? '340px' : '240px',
+                      width: activeRatioKey === '9:16' ? 'auto' : '100%',
+                    }}
+                  >
+                    <img
+                      src={thumb.previewUrl}
+                      alt={`${videoMeta.title} ${thumb.width}x${thumb.height}`}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-contain"
+                    />
+                  </div>
                 </div>
+
                 <div className="p-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-slate-900 dark:text-white">{thumb.label}</p>
-                    <p className="font-mono text-xs text-slate-500">{thumb.dimensions}</p>
+                    <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                      {thumb.label}
+                    </p>
+                    <p className="shrink-0 font-mono text-xs tabular-nums text-slate-500">
+                      {thumb.width}×{thumb.height}
+                    </p>
                   </div>
                   <div className="mt-3 flex gap-2">
                     <button
                       type="button"
-                      disabled={savingId === thumb.id}
-                      onClick={() => handleSaveThumb(thumb)}
-                      className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60 dark:bg-blue-600"
+                      onClick={() => handleDownloadThumb(thumb)}
+                      className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
                     >
-                      {savingId === thumb.id ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Download className="h-3.5 w-3.5" />
-                      )}
+                      <Download className="h-3.5 w-3.5" />
                       <span>
                         {lang === 'bn' ? 'সেভ করুন' : 'Download'} ({downloadFmt.toUpperCase()})
                       </span>
