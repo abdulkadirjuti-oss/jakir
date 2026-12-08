@@ -1,0 +1,64 @@
+{
+  "entities": {
+    "SiteAdsConfig": {
+      "title": "SiteAdsConfig",
+      "description": "Global ad placement configuration managed by the site administrator and read by the public frontend.",
+      "type": "object",
+      "properties": {
+        "preDownloadCountdownSec": {
+          "type": "number",
+          "description": "Countdown seconds for the pre-download sponsor interstitial (0 to 15)."
+        },
+        "socialBarEnabled": {
+          "type": "boolean",
+          "description": "Toggle for global Adsterra Social Bar script."
+        },
+        "socialBarCode": {
+          "type": "string",
+          "maxLength": 8000,
+          "description": "Adsterra Social Bar script snippet."
+        },
+        "popunderEnabled": {
+          "type": "boolean",
+          "description": "Toggle for global Adsterra Popunder script."
+        },
+        "popunderCode": {
+          "type": "string",
+          "maxLength": 8000,
+          "description": "Adsterra Popunder script snippet."
+        },
+        "slots": {
+          "type": "object",
+          "description": "Map of the six ad placement configurations (top_leaderboard, tool_top_banner, sidebar_skyscraper, in_feed_native, pre_download_modal, footer_rectangle)."
+        },
+        "updatedBy": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120,
+          "description": "Verified email address of the administrator who last saved the configuration."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": [
+        "preDownloadCountdownSec",
+        "socialBarEnabled",
+        "socialBarCode",
+        "popunderEnabled",
+        "popunderCode",
+        "slots",
+        "updatedBy",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/site_config/{configId}": {
+      "schema": { "$ref": "#/entities/SiteAdsConfig" },
+      "description": "Stores the global ad configuration document at /site_config/ads."
+    }
+  }
+}

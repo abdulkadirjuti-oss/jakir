@@ -1,0 +1,160 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'abdulkadirjuti@gmail.com';
+    }
+
+    function isValidAdSlot(slot, expectedId) {
+      return slot is map
+        && slot.keys().hasAll([
+          'id',
+          'name',
+          'dimensions',
+          'mode',
+          'frameHeightPx',
+          'sponsorTitle',
+          'sponsorSubtitle',
+          'sponsorCta',
+          'sponsorTargetUrl',
+          'sponsorImageUrl',
+          'adsenseClient',
+          'adsenseSlot',
+          'customHtml'
+        ])
+        && slot.keys().hasOnly([
+          'id',
+          'name',
+          'dimensions',
+          'mode',
+          'frameHeightPx',
+          'sponsorTitle',
+          'sponsorSubtitle',
+          'sponsorCta',
+          'sponsorTargetUrl',
+          'sponsorImageUrl',
+          'adsenseClient',
+          'adsenseSlot',
+          'customHtml'
+        ])
+        && slot.id == expectedId
+        && slot.name is string && slot.name.size() >= 1 && slot.name.size() <= 100
+        && slot.dimensions is string && slot.dimensions.size() >= 1 && slot.dimensions.size() <= 100
+        && slot.mode in ['adsterra', 'sponsor', 'adsense', 'custom', 'off']
+        && slot.frameHeightPx is number && slot.frameHeightPx >= 50 && slot.frameHeightPx <= 650
+        && slot.sponsorTitle is string && slot.sponsorTitle.size() <= 200
+        && slot.sponsorSubtitle is string && slot.sponsorSubtitle.size() <= 400
+        && slot.sponsorCta is string && slot.sponsorCta.size() <= 60
+        && slot.sponsorTargetUrl is string && slot.sponsorTargetUrl.size() <= 1000
+        && slot.sponsorImageUrl is string && slot.sponsorImageUrl.size() <= 1000
+        && slot.adsenseClient is string && slot.adsenseClient.size() <= 64
+        && slot.adsenseSlot is string && slot.adsenseSlot.size() <= 64
+        && slot.customHtml is string && slot.customHtml.size() <= 8000;
+    }
+
+    function isValidSiteAdsConfig(data) {
+      return data.keys().hasAll([
+          'preDownloadCountdownSec',
+          'socialBarEnabled',
+          'socialBarCode',
+          'popunderEnabled',
+          'popunderCode',
+          'slots',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'preDownloadCountdownSec',
+          'socialBarEnabled',
+          'socialBarCode',
+          'popunderEnabled',
+          'popunderCode',
+          'slots',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.preDownloadCountdownSec is number
+        && data.preDownloadCountdownSec >= 0
+        && data.preDownloadCountdownSec <= 15
+        && data.socialBarEnabled is bool
+        && data.socialBarCode is string && data.socialBarCode.size() <= 8000
+        && data.popunderEnabled is bool
+        && data.popunderCode is string && data.popunderCode.size() <= 8000
+        && data.slots is map
+        && data.slots.keys().hasAll([
+          'top_leaderboard',
+          'tool_top_banner',
+          'sidebar_skyscraper',
+          'in_feed_native',
+          'pre_download_modal',
+          'footer_rectangle'
+        ])
+        && data.slots.keys().hasOnly([
+          'top_leaderboard',
+          'tool_top_banner',
+          'sidebar_skyscraper',
+          'in_feed_native',
+          'pre_download_modal',
+          'footer_rectangle'
+        ])
+        && isValidAdSlot(data.slots.top_leaderboard, 'top_leaderboard')
+        && isValidAdSlot(data.slots.tool_top_banner, 'tool_top_banner')
+        && isValidAdSlot(data.slots.sidebar_skyscraper, 'sidebar_skyscraper')
+        && isValidAdSlot(data.slots.in_feed_native, 'in_feed_native')
+        && isValidAdSlot(data.slots.pre_download_modal, 'pre_download_modal')
+        && isValidAdSlot(data.slots.footer_rectangle, 'footer_rectangle')
+        && data.updatedBy is string
+        && data.updatedBy.size() <= 120
+        && data.updatedBy == request.auth.token.email
+        && data.updatedAt == request.time;
+    }
+
+    match /site_config/{configId} {
+      allow get: if isValidId(configId) && configId == 'ads';
+      allow list: if false;
+      allow create: if isValidId(configId) && configId == 'ads' && isAdmin() && isValidSiteAdsConfig(incoming());
+      allow update: if isValidId(configId)
+        && configId == 'ads'
+        && isAdmin()
+        && isValidSiteAdsConfig(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'preDownloadCountdownSec',
+          'socialBarEnabled',
+          'socialBarCode',
+          'popunderEnabled',
+          'popunderCode',
+          'slots',
+          'updatedBy',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /test/{docId} {
+      allow get: if isValidId(docId) && docId == 'connection';
+      allow list, write: if false;
+    }
+  }
+}
