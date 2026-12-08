@@ -263,7 +263,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
 
   return (
     <section id="workspace" className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
-      {/* Studio Control Bar: Breadcrumb on Left | Language + Theme on Right */}
+      {/* Studio Control Bar: Breadcrumb + H1 on Left | Language + Theme on Right */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 dark:border-slate-800">
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -275,10 +275,16 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
             <span aria-hidden="true" className="hidden sm:inline">
               /
             </span>
-            <span className="truncate font-semibold text-slate-900 dark:text-white">
+            <span className="truncate font-semibold text-blue-700 dark:text-blue-400">
               {lang === 'bn' ? currentToolDef.titleBn : currentToolDef.titleEn}
             </span>
           </div>
+          <h1 className="mt-1 truncate text-base font-bold tracking-tight text-slate-900 sm:text-lg dark:text-white">
+            {lang === 'bn' ? currentToolDef.titleBn : currentToolDef.titleEn}
+            <span className="ml-2 hidden text-xs font-normal text-slate-500 md:inline dark:text-slate-400">
+              — {lang === 'bn' ? currentToolDef.subtitleBn : currentToolDef.subtitleEn}
+            </span>
+          </h1>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">

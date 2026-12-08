@@ -16,13 +16,31 @@ import {
   testFirestoreConnection,
 } from './firebase';
 import {
+  TOOL_CATALOG,
   UtilityWorkspace,
   type ActiveToolId,
 } from './components/UtilityWorkspace';
+import { SeoDirectorySection } from './components/SeoDirectorySection';
 import { AdZoneStack } from './components/AdSlotRenderer';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import { GlobalAdScripts } from './components/GlobalAdScripts';
 import { LegalModal, type LegalDocType } from './components/LegalModal';
+import { syncDocumentSeo } from './seo';
+
+const VALID_TOOL_IDS = new Set<string>(TOOL_CATALOG.map((t) => t.id));
+
+function readToolFromUrl(): ActiveToolId {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const qTool = params.get('tool');
+    if (qTool && VALID_TOOL_IDS.has(qTool)) return qTool as ActiveToolId;
+    const hash = window.location.hash.replace('#', '');
+    if (hash && VALID_TOOL_IDS.has(hash)) return hash as ActiveToolId;
+  } catch {
+    // ignore
+  }
+  return 'image';
+}
 
 const LANG_STORAGE_KEY = 'kitflow_lang_v1';
 const THEME_STORAGE_KEY = 'kitflow_theme_v1';
@@ -30,6 +48,9 @@ const THEME_STORAGE_KEY = 'kitflow_theme_v1';
 export default function App() {
   const [lang, setLang] = useState<Language>(() => {
     try {
+      const params = new URLSearchParams(window.location.search);
+      const urlLang = params.get('lang');
+      if (urlLang === 'bn' || urlLang === 'en') return urlLang;
       const saved = localStorage.getItem(LANG_STORAGE_KEY);
       return saved === 'bn' ? 'bn' : 'en';
     } catch {
@@ -45,7 +66,7 @@ export default function App() {
     }
   });
 
-  const [activeTool, setActiveTool] = useState<ActiveToolId>('image');
+  const [activeTool, setActiveTool] = useState<ActiveToolId>(() => readToolFromUrl());
   const [monetization, setMonetization] = useState<MonetizationSettings>(
     DEFAULT_MONETIZATION
   );
@@ -75,6 +96,27 @@ export default function App() {
       // ignore
     }
   }, [lang]);
+
+  useEffect(() => {
+    syncDocumentSeo(activeTool, lang);
+    try {
+      const url = new URL(window.location.href);
+      if (activeTool === 'image') url.searchParams.delete('tool');
+      else url.searchParams.set('tool', activeTool);
+      const nextUrl = `${url.pathname}${url.search}`;
+      if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+        window.history.replaceState({}, '', nextUrl);
+      }
+    } catch {
+      // ignore
+    }
+  }, [activeTool, lang]);
+
+  useEffect(() => {
+    const onPopState = () => setActiveTool(readToolFromUrl());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   useEffect(() => {
     testFirestoreConnection();
@@ -235,6 +277,13 @@ export default function App() {
           adUnits={adUnits}
           activeTool={activeTool}
           onSelectTool={setActiveTool}
+        />
+
+        {/* Semantic Tool Directory & FAQ for Search Indexing */}
+        <SeoDirectorySection
+          lang={lang}
+          activeTool={activeTool}
+          onSelectTool={openTool}
         />
 
         {/* Footer Rectangle Ad Stack */}

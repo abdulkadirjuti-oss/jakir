@@ -4,18 +4,174 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-    <title>KitFlow — Professional Web, App &amp; Mobile Utility Suite</title>
+    <link rel="apple-touch-icon" href="/icon.svg" />
+    <meta name="theme-color" content="#1D4ED8" />
+    <title>KitFlow – Free Online Photo, PDF, Invoice &amp; QR Tools</title>
     <meta
       name="description"
-      content="KitFlow is a professional Web, Application, and Mobile utility studio for photo compression & editing, PDF studio, invoicing, QR generation, video/audio extraction, and daily calculators."
+      content="Compress photos to exact KB, edit PDFs, create A4 invoices, extract video audio, and generate QR codes instantly in your browser—100% free &amp; private."
     />
-    <meta property="og:title" content="KitFlow — Professional Web, App & Mobile Utility Suite" />
+    <meta
+      name="keywords"
+      content="KitFlow, online photo compressor KB, passport photo resizer, PDF merge split watermark, free A4 invoice maker, QR code generator, YouTube HD thumbnail downloader, video frame audio extractor, age EMI BMI VAT calculator, word counter, password generator"
+    />
+    <meta name="author" content="KitFlow" />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+    />
+    <meta name="googlebot" content="index, follow" />
+    <link rel="canonical" id="canonical-link" />
+
+    <!-- OpenGraph Social Card -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="KitFlow" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="bn_BD" />
+    <meta property="og:url" content="/" />
+    <meta
+      property="og:title"
+      content="KitFlow – Free Online Photo, PDF, Invoice &amp; QR Tools"
+    />
     <meta
       property="og:description"
-      content="Professional Web, Application, and Mobile utility studio for photo editing, PDF tools, invoicing, QR studio, video/audio tools, and daily calculators."
+      content="Compress photos to exact KB, edit PDFs, create A4 invoices, extract video audio, and generate QR codes instantly in your browser—100% free &amp; private."
     />
-    <meta property="og:type" content="website" />
+    <meta
+      property="og:image"
+      content="/src/assets/images/kitflow_og_banner_1796717456869.jpg"
+    />
+    <meta
+      property="og:image:alt"
+      content="KitFlow Free Online Photo, PDF, Invoice and QR Studio"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="675" />
+
+    <!-- Twitter / X Social Card -->
     <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="KitFlow – Free Online Photo, PDF, Invoice &amp; QR Tools"
+    />
+    <meta
+      name="twitter:description"
+      content="Compress photos to exact KB, edit PDFs, create A4 invoices, extract video audio, and generate QR codes instantly in your browser—100% free &amp; private."
+    />
+    <meta
+      name="twitter:image"
+      content="/src/assets/images/kitflow_og_banner_1796717456869.jpg"
+    />
+    <meta
+      name="twitter:image:alt"
+      content="KitFlow Free Online Photo, PDF, Invoice and QR Studio"
+    />
+
+    <!-- Dynamic Absolute Canonical & OG Image URL Resolution -->
+    <script>
+      (function () {
+        try {
+          var origin = window.location.origin;
+          var path = window.location.pathname || '/';
+          var params = new URLSearchParams(window.location.search);
+          var tool = params.get('tool');
+          var canonicalUrl = origin + path + (tool && tool !== 'image' ? '?tool=' + encodeURIComponent(tool) : '');
+          var link = document.getElementById('canonical-link');
+          if (link) link.setAttribute('href', canonicalUrl);
+          var ogUrl = document.querySelector('meta[property="og:url"]');
+          if (ogUrl) ogUrl.setAttribute('content', canonicalUrl);
+          var imgUrl = origin + '/src/assets/images/kitflow_og_banner_1796717456869.jpg';
+          var ogImg = document.querySelector('meta[property="og:image"]');
+          if (ogImg) ogImg.setAttribute('content', imgUrl);
+          var twImg = document.querySelector('meta[name="twitter:image"]');
+          if (twImg) twImg.setAttribute('content', imgUrl);
+        } catch (e) {}
+      })();
+    </script>
+
+    <!-- Schema.org Structured Data (WebApplication + WebSite + FAQPage) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "KitFlow",
+            "alternateName": "KitFlow Utility Studio",
+            "applicationCategory": "UtilitiesApplication",
+            "operatingSystem": "All",
+            "browserRequirements": "Requires JavaScript. Works in Chrome, Edge, Safari, and Firefox on desktop and mobile.",
+            "inLanguage": ["en", "bn"],
+            "isAccessibleForFree": true,
+            "description": "Free client-side online utility suite for exact KB photo compression, passport photo resizing, PDF merge & split, A4 invoice generation, video frame & audio extraction, YouTube HD thumbnails, QR codes, calculators, text tools, and password generation.",
+            "featureList": [
+              "Photo & Passport Studio with exact KB target compression",
+              "Video Frame Capture & WAV Audio Extractor",
+              "YouTube HD Thumbnail Downloader (JPG, PNG, WebP)",
+              "PDF Document Studio (Image to PDF, Merge, Split, Rotate, Watermark)",
+              "A4 Invoice & Cash Memo Maker with PAID stamp",
+              "QR Code Studio for Wi-Fi, WhatsApp, vCard, and URLs",
+              "Age, Loan EMI, BMI, BMR, and VAT/Discount Calculators",
+              "Word Counter, Find & Replace, and Slug Text Studio",
+              "Cryptographic Password, Passphrase, and PIN Generator"
+            ],
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          },
+          {
+            "@type": "WebSite",
+            "name": "KitFlow",
+            "inLanguage": ["en", "bn"],
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": "/?tool={search_term_string}",
+              "query-input": "required name=search_term_string"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Are my photos, PDFs, or invoices uploaded to any server on KitFlow?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Every tool on KitFlow runs 100% locally inside your browser. Your photos, passport scans, PDFs, and invoice details never leave your device."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How can I resize and compress a photo to an exact KB size for job or passport forms?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Open Photo & Passport Studio in KitFlow, choose presets like 300x300, 300x80 signature, or 413x531 passport size, enter your target KB limit, and download the compressed JPG, PNG, or WebP instantly."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I merge PDFs, convert images to PDF, and create A4 invoices for free?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Use PDF Document Studio to convert JPG/PNG files to PDF, merge or split pages, and add watermarks, or switch to Invoice & Cash Memo to generate printable A4 PDF bills with no watermark or signup."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does KitFlow work on both mobile phones and desktop computers in English and Bengali?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. KitFlow automatically adapts to mobile, tablet, and desktop screens and includes a one-click English and Bengali (বাংলা) language toggle."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
