@@ -9,6 +9,15 @@ export function formatBytes(bytes: number): string {
   return `${(mb / 1024).toFixed(2)} GB`;
 }
 
+export type BackdropMode = 'original' | 'transparent' | 'solid' | 'gradient';
+
+export interface ImageHistogram {
+  r: number[];
+  g: number[];
+  b: number[];
+  l: number[];
+}
+
 export interface ImageProcessOptions {
   format: 'image/webp' | 'image/jpeg' | 'image/png';
   quality: number; // 0.1 to 1.0
@@ -18,21 +27,33 @@ export interface ImageProcessOptions {
   fitMode?: 'cover' | 'contain';
   rotateDeg?: 0 | 90 | 180 | 270;
   fineAngle?: number; // -15 to +15 deg
-  zoom?: number; // 1.0 to 2.5
+  zoom?: number; // 0.6 to 2.8
   panX?: number; // -100 to +100
   panY?: number; // -100 to +100
   flipH?: boolean;
+  flipV?: boolean;
+  // Photoshop / Camera Raw tone & retouch controls
   brightness?: number; // 60..150, default 100
   contrast?: number; // 60..160, default 100
+  highlights?: number; // -50..+50, default 0
+  shadows?: number; // -50..+50, default 0
   saturation?: number; // 0..180, default 100
+  vibrance?: number; // -50..+60, default 0
   warmth?: number; // -40..+40, default 0
+  tint?: number; // -30..+30, default 0
   skinSmooth?: number; // 0..100, default 0
   sharpen?: number; // 0..100, default 0
   vignette?: number; // 0..60, default 0
   grayscale?: boolean;
+  // Background / Cutout controls
+  backdropMode?: BackdropMode;
   bgColor?: string | null;
-  bgTolerance?: number; // 10..85, default 36
-  bgFeather?: number; // 0..30, default 12
+  bgGradient?: { from: string; to: string } | null;
+  cutoutMaskCanvas?: HTMLCanvasElement | null;
+  maskFeather?: number; // 0..10
+  maskShrink?: number; // -8..+8
+  bgTolerance?: number; // fallback flood fill tolerance when no AI mask
+  bgFeather?: number;
   borderPx?: number;
   borderColor?: string;
 }
@@ -48,6 +69,16 @@ export interface ProcessedImageOutput {
   originalSize: number;
   compressedSize: number;
   ext: string;
+  histogram: ImageHistogram;
+}
+
+export interface AiSegmentationResponse {
+  subjectLabel: string;
+  boundingBox: { ymin: number; xmin: number; ymax: number; xmax: number };
+  contourPolygons: Array<Array<{ x: number; y: number }>>;
+  innerHoles?: Array<Array<{ x: number; y: number }>>;
+  backgroundColors?: string[];
+  foregroundColors?: string[];
 }
 
 export type PrintPaperId = 'a4' | '4x6' | '5x7' | 'letter';
@@ -80,7 +111,10 @@ export interface PrintSheetOutput {
   maxCapacity: number;
 }
 
-export const PAPER_DIMENSIONS_MM: Record<PrintPaperId, { w: number; h: number; labelEn: string; labelBn: string }> = {
+export const PAPER_DIMENSIONS_MM: Record<
+  PrintPaperId,
+  { w: number; h: number; labelEn: string; labelBn: string }
+> = {
   a4: { w: 210, h: 297, labelEn: 'A4 Sheet (210×297 mm)', labelBn: 'A4 পেপার (২১০×২৯৭ মিমি)' },
   '4x6': { w: 152.4, h: 101.6, labelEn: '4×6" Lab Print (152×102 mm)', labelBn: '৪×৬" ল্যাব পেপার' },
   '5x7': { w: 127, h: 177.8, labelEn: '5×7" Portrait Sheet', labelBn: '৫×৭" স্টুডিও পেপার' },
@@ -133,14 +167,213 @@ function parseHexRgb(hex: string): [number, number, number] {
   return [255, 255, 255];
 }
 
+function colorDist(r1: number, g1: number, b1: number, r2: number, g2: number, b2: number): number {
+  const dr = r1 - r2;
+  const dg = g1 - g2;
+  const db = b1 - b2;
+  return Math.sqrt(dr * dr + dg * dg + db * db);
+}
+
 /**
- * Edge-connected smart backdrop replacement on the intermediate canvas.
- * Samples top/side borders to estimate wall/backdrop color and runs a connected flood-fill
- * from image perimeters so enclosed clothing/eyes are never punched out.
+ * Calls server-side /api/remove-bg (powered by free-tier gemini-4-hydrogen)
+ * and builds an editable high-resolution RGBA alpha mask canvas aligned with the original image.
  */
-function applyStudioBackgroundReplace(
+export async function generateAiCutoutMask(file: File): Promise<{
+  maskCanvas: HTMLCanvasElement;
+  subjectLabel: string;
+}> {
+  const srcUrl = URL.createObjectURL(file);
+  try {
+    const img = await loadImageElement(srcUrl);
+
+    // Prepare compact <= 768px payload for low-latency Gemini segmentation
+    const maxAnalysisSide = 768;
+    const scale = Math.min(1, maxAnalysisSide / Math.max(img.naturalWidth, img.naturalHeight));
+    const aw = Math.max(64, Math.round(img.naturalWidth * scale));
+    const ah = Math.max(64, Math.round(img.naturalHeight * scale));
+    const prepCanvas = document.createElement('canvas');
+    prepCanvas.width = aw;
+    prepCanvas.height = ah;
+    const pCtx = prepCanvas.getContext('2d');
+    if (!pCtx) throw new Error('Canvas unavailable.');
+    pCtx.drawImage(img, 0, 0, aw, ah);
+
+    const dataUrl = prepCanvas.toDataURL('image/jpeg', 0.86);
+    const base64 = dataUrl.split(',')[1] || '';
+
+    const resp = await fetch('/api/remove-bg', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imageBase64: base64, mimeType: 'image/jpeg' }),
+    });
+
+    const payload = (await resp.json().catch(() => ({}))) as Partial<AiSegmentationResponse> & {
+      error?: string;
+    };
+
+    if (!resp.ok || !Array.isArray(payload.contourPolygons) || payload.contourPolygons.length === 0) {
+      throw new Error(
+        payload.error || 'AI background analysis returned an error. Check server GEMINI_API_KEY.'
+      );
+    }
+
+    // Build refined working mask canvas up to 1400px max side
+    const maxMaskSide = 1400;
+    const mScale = Math.min(1, maxMaskSide / Math.max(img.naturalWidth, img.naturalHeight));
+    const mw = Math.max(64, Math.round(img.naturalWidth * mScale));
+    const mh = Math.max(64, Math.round(img.naturalHeight * mScale));
+
+    // Render photo at mask resolution to run color-likelihood edge refinement
+    const workCanvas = document.createElement('canvas');
+    workCanvas.width = mw;
+    workCanvas.height = mh;
+    const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+    if (!wCtx) throw new Error('Canvas unavailable.');
+    wCtx.drawImage(img, 0, 0, mw, mh);
+    const photoData = wCtx.getImageData(0, 0, mw, mh).data;
+
+    // Step 1: Rasterize Gemini outer contour polygons (white) and inner holes (black)
+    const rawMaskCanvas = document.createElement('canvas');
+    rawMaskCanvas.width = mw;
+    rawMaskCanvas.height = mh;
+    const rCtx = rawMaskCanvas.getContext('2d', { willReadFrequently: true });
+    if (!rCtx) throw new Error('Canvas unavailable.');
+
+    rCtx.fillStyle = '#000000';
+    rCtx.fillRect(0, 0, mw, mh);
+
+    rCtx.fillStyle = '#FFFFFF';
+    for (const poly of payload.contourPolygons) {
+      if (!Array.isArray(poly) || poly.length < 3) continue;
+      rCtx.beginPath();
+      poly.forEach((pt, i) => {
+        const px = Math.max(0, Math.min(mw, (pt.x / 1000) * mw));
+        const py = Math.max(0, Math.min(mh, (pt.y / 1000) * mh));
+        if (i === 0) rCtx.moveTo(px, py);
+        else rCtx.lineTo(px, py);
+      });
+      rCtx.closePath();
+      rCtx.fill();
+    }
+
+    if (Array.isArray(payload.innerHoles)) {
+      rCtx.fillStyle = '#000000';
+      for (const hole of payload.innerHoles) {
+        if (!Array.isArray(hole) || hole.length < 3) continue;
+        rCtx.beginPath();
+        hole.forEach((pt, i) => {
+          const px = Math.max(0, Math.min(mw, (pt.x / 1000) * mw));
+          const py = Math.max(0, Math.min(mh, (pt.y / 1000) * mh));
+          if (i === 0) rCtx.moveTo(px, py);
+          else rCtx.lineTo(px, py);
+        });
+        rCtx.closePath();
+        rCtx.fill();
+      }
+    }
+
+    // Step 2: Create blurred soft boundary strip (~14px) to separate Definite BG, Transition Band, Definite FG
+    const bandRadius = Math.max(6, Math.round(Math.min(mw, mh) * 0.018));
+    const bandCanvas = document.createElement('canvas');
+    bandCanvas.width = mw;
+    bandCanvas.height = mh;
+    const bCtx = bandCanvas.getContext('2d', { willReadFrequently: true });
+    if (!bCtx) return { maskCanvas: rawMaskCanvas, subjectLabel: payload.subjectLabel || 'subject' };
+    bCtx.filter = `blur(${bandRadius}px)`;
+    bCtx.drawImage(rawMaskCanvas, 0, 0);
+
+    const rawData = rCtx.getImageData(0, 0, mw, mh).data;
+    const bandData = bCtx.getImageData(0, 0, mw, mh).data;
+
+    // Collect local RGB samples from Definite BG and Definite FG + AI-reported swatches
+    const bgPalette: Array<[number, number, number]> = (payload.backgroundColors || [])
+      .filter((c) => typeof c === 'string' && c.startsWith('#'))
+      .map((c) => parseHexRgb(c));
+    const fgPalette: Array<[number, number, number]> = (payload.foregroundColors || [])
+      .filter((c) => typeof c === 'string' && c.startsWith('#'))
+      .map((c) => parseHexRgb(c));
+
+    const sampleStep = Math.max(8, Math.floor(Math.min(mw, mh) / 28));
+    for (let y = 2; y < mh - 2; y += sampleStep) {
+      for (let x = 2; x < mw - 2; x += sampleStep) {
+        const idx = (y * mw + x) * 4;
+        const bVal = bandData[idx];
+        const rgb: [number, number, number] = [photoData[idx], photoData[idx + 1], photoData[idx + 2]];
+        if (bVal < 14 && bgPalette.length < 48) {
+          bgPalette.push(rgb);
+        } else if (bVal > 240 && fgPalette.length < 48) {
+          fgPalette.push(rgb);
+        }
+      }
+    }
+
+    // Step 3: Refine alpha in the contour boundary band using Foreground vs Background color likelihood
+    const finalMaskCanvas = document.createElement('canvas');
+    finalMaskCanvas.width = mw;
+    finalMaskCanvas.height = mh;
+    const fCtx = finalMaskCanvas.getContext('2d', { willReadFrequently: true });
+    if (!fCtx) return { maskCanvas: rawMaskCanvas, subjectLabel: payload.subjectLabel || 'subject' };
+
+    const outImg = fCtx.createImageData(mw, mh);
+    const out = outImg.data;
+
+    for (let p = 0; p < mw * mh; p++) {
+      const idx = p * 4;
+      const bVal = bandData[idx] / 255; // 0 = outside, 1 = inside
+      let alpha = rawData[idx] / 255;
+
+      if (bVal <= 0.06) {
+        alpha = 0;
+      } else if (bVal >= 0.94) {
+        alpha = 1;
+      } else if (bgPalette.length > 0 && fgPalette.length > 0) {
+        const pr = photoData[idx];
+        const pg = photoData[idx + 1];
+        const pb = photoData[idx + 2];
+
+        let minBg = 999;
+        for (let k = 0; k < bgPalette.length; k++) {
+          const d = colorDist(pr, pg, pb, bgPalette[k][0], bgPalette[k][1], bgPalette[k][2]);
+          if (d < minBg) minBg = d;
+        }
+        let minFg = 999;
+        for (let k = 0; k < fgPalette.length; k++) {
+          const d = colorDist(pr, pg, pb, fgPalette[k][0], fgPalette[k][1], fgPalette[k][2]);
+          if (d < minFg) minFg = d;
+        }
+
+        const total = minBg + minFg + 1e-4;
+        const fgProb = minBg / total; // closer to 1 means much closer to FG than BG
+        // Combine spatial polygon weight with color likelihood
+        const combined = fgProb * 0.62 + bVal * 0.38;
+        alpha = Math.max(0, Math.min(1, (combined - 0.36) / 0.28));
+      } else {
+        alpha = bVal;
+      }
+
+      const aByte = Math.round(alpha * 255);
+      // Store as white-with-alpha AND grayscale RGB so Canvas destination-in works cleanly
+      out[idx] = 255;
+      out[idx + 1] = 255;
+      out[idx + 2] = 255;
+      out[idx + 3] = aByte;
+    }
+
+    fCtx.putImageData(outImg, 0, 0);
+    return {
+      maskCanvas: finalMaskCanvas,
+      subjectLabel: payload.subjectLabel || 'subject',
+    };
+  } finally {
+    URL.revokeObjectURL(srcUrl);
+  }
+}
+
+/**
+ * Fallback edge-connected wall replacement when AI mask has not been generated yet.
+ */
+function applyFallbackFloodBackground(
   canvas: HTMLCanvasElement,
-  targetHex: string,
   tolerance: number,
   feather: number
 ): void {
@@ -151,13 +384,10 @@ function applyStudioBackgroundReplace(
   const imgData = ctx.getImageData(0, 0, w, h);
   const data = imgData.data;
 
-  // Sample perimeter border pixels (top row + upper left/right columns) to detect background color
   const sampleCoords: Array<[number, number]> = [];
   const stepX = Math.max(1, Math.floor(w / 16));
   const stepY = Math.max(1, Math.floor(h / 16));
-  for (let x = 2; x < w - 2; x += stepX) {
-    sampleCoords.push([x, 2]);
-  }
+  for (let x = 2; x < w - 2; x += stepX) sampleCoords.push([x, 2]);
   for (let y = 2; y < Math.floor(h * 0.45); y += stepY) {
     sampleCoords.push([2, y], [w - 3, y]);
   }
@@ -171,84 +401,89 @@ function applyStudioBackgroundReplace(
     gSum += data[idx + 1];
     bSum += data[idx + 2];
   }
-  const nSamples = Math.max(1, sampleCoords.length);
-  const bgR = rSum / nSamples;
-  const bgG = gSum / nSamples;
-  const bgB = bSum / nSamples;
+  const n = Math.max(1, sampleCoords.length);
+  const bgR = rSum / n;
+  const bgG = gSum / n;
+  const bgB = bSum / n;
 
-  const [dstR, dstG, dstB] = parseHexRgb(targetHex);
   const tolDist = Math.max(10, tolerance) * 2.2;
   const softDist = tolDist + Math.max(4, feather) * 2.2;
-
   const visited = new Uint8Array(w * h);
-  const matte = new Float32Array(w * h); // 0 = foreground, 1 = full background
+  const matte = new Float32Array(w * h);
   const queue = new Int32Array(w * h);
   let head = 0;
   let tail = 0;
 
-  const enqueueIfBg = (x: number, y: number) => {
+  const enqueue = (x: number, y: number) => {
     const p = y * w + x;
     if (visited[p]) return;
     visited[p] = 1;
     const idx = p * 4;
-    const dr = data[idx] - bgR;
-    const dg = data[idx + 1] - bgG;
-    const db = data[idx + 2] - bgB;
-    const dist = Math.sqrt(dr * dr + dg * dg + db * db);
+    const dist = colorDist(data[idx], data[idx + 1], data[idx + 2], bgR, bgG, bgB);
     if (dist <= softDist) {
       const m =
         dist <= tolDist ? 1 : Math.max(0, Math.min(1, 1 - (dist - tolDist) / (softDist - tolDist)));
       matte[p] = m;
-      if (m > 0.15) {
-        queue[tail++] = p;
-      }
+      if (m > 0.15) queue[tail++] = p;
     }
   };
 
-  // Seed flood fill from all 4 edges
   for (let x = 0; x < w; x++) {
-    enqueueIfBg(x, 0);
-    enqueueIfBg(x, h - 1);
+    enqueue(x, 0);
+    enqueue(x, h - 1);
   }
   for (let y = 1; y < h - 1; y++) {
-    enqueueIfBg(0, y);
-    enqueueIfBg(w - 1, y);
+    enqueue(0, y);
+    enqueue(w - 1, y);
   }
 
   while (head < tail) {
     const p = queue[head++];
     const x = p % w;
     const y = (p - x) / w;
-    if (x > 0) enqueueIfBg(x - 1, y);
-    if (x < w - 1) enqueueIfBg(x + 1, y);
-    if (y > 0) enqueueIfBg(x, y - 1);
-    if (y < h - 1) enqueueIfBg(x, y + 1);
+    if (x > 0) enqueue(x - 1, y);
+    if (x < w - 1) enqueue(x + 1, y);
+    if (y > 0) enqueue(x, y - 1);
+    if (y < h - 1) enqueue(x, y + 1);
   }
 
   for (let p = 0; p < w * h; p++) {
-    const m = matte[p];
-    if (m <= 0) continue;
-    const idx = p * 4;
-    const keep = 1 - m;
-    data[idx] = Math.round(data[idx] * keep + dstR * m);
-    data[idx + 1] = Math.round(data[idx + 1] * keep + dstG * m);
-    data[idx + 2] = Math.round(data[idx + 2] * keep + dstB * m);
+    if (matte[p] > 0) {
+      const idx = p * 4;
+      data[idx + 3] = Math.round(data[idx + 3] * (1 - matte[p]));
+    }
   }
-
   ctx.putImageData(imgData, 0, 0);
 }
 
 /**
- * Applies pixel-accurate Warmth, Edge-Preserving Skin Smooth, and Unsharp Clarity
- * on an intermediate stage canvas (capped comfortably for 60fps interactivity).
+ * Photoshop Camera Raw style pixel tone, color, highlights/shadows, vibrance, tint,
+ * edge-preserving skin smooth, and unsharp clarity pass.
  */
-function applyPixelRetouchAndColor(
+function applyPhotoshopToneAndRetouch(
   canvas: HTMLCanvasElement,
-  warmth: number,
-  skinSmooth: number,
-  sharpen: number
+  opts: {
+    warmth: number;
+    tint: number;
+    highlights: number;
+    shadows: number;
+    vibrance: number;
+    skinSmooth: number;
+    sharpen: number;
+  }
 ): void {
-  if (warmth === 0 && skinSmooth <= 0 && sharpen <= 0) return;
+  const { warmth, tint, highlights, shadows, vibrance, skinSmooth, sharpen } = opts;
+  if (
+    warmth === 0 &&
+    tint === 0 &&
+    highlights === 0 &&
+    shadows === 0 &&
+    vibrance === 0 &&
+    skinSmooth <= 0 &&
+    sharpen <= 0
+  ) {
+    return;
+  }
 
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return;
@@ -257,7 +492,6 @@ function applyPixelRetouchAndColor(
   const srcImg = ctx.getImageData(0, 0, w, h);
   const src = srcImg.data;
 
-  // Create blurred copy when skinSmooth or sharpen is active
   let blurData: Uint8ClampedArray | null = null;
   if (skinSmooth > 0 || sharpen > 0) {
     const blurCanvas = document.createElement('canvas');
@@ -271,13 +505,15 @@ function applyPixelRetouchAndColor(
     }
   }
 
-  const smoothStrength = Math.max(0, Math.min(1, skinSmooth / 100)) * 0.68;
-  const sharpStrength = Math.max(0, Math.min(1, sharpen / 100)) * 0.85;
-  const rShift = warmth * 0.72;
-  const gShift = warmth * 0.14;
-  const bShift = -warmth * 0.78;
+  const smoothStrength = Math.max(0, Math.min(1, skinSmooth / 100)) * 0.72;
+  const sharpStrength = Math.max(0, Math.min(1, sharpen / 100)) * 0.9;
+  const rTemp = warmth * 0.72 + tint * 0.35;
+  const gTemp = warmth * 0.12 - tint * 0.52;
+  const bTemp = -warmth * 0.78 + tint * 0.35;
+  const vibFactor = vibrance / 100;
 
   for (let i = 0; i < src.length; i += 4) {
+    if (src[i + 3] === 0) continue;
     let r = src[i];
     let g = src[i + 1];
     let b = src[i + 2];
@@ -288,15 +524,13 @@ function applyPixelRetouchAndColor(
       const bb = blurData[i + 2];
       const edgeDiff = (Math.abs(r - br) + Math.abs(g - bg) + Math.abs(b - bb)) / 3;
 
-      // Edge-preserving skin smoothing: blends only low-contrast skin texture, leaves eyes/hair sharp
-      if (smoothStrength > 0 && edgeDiff < 26) {
-        const wSmooth = smoothStrength * (1 - edgeDiff / 26);
+      if (smoothStrength > 0 && edgeDiff < 28) {
+        const wSmooth = smoothStrength * (1 - edgeDiff / 28);
         r = r * (1 - wSmooth) + br * wSmooth;
         g = g * (1 - wSmooth) + bg * wSmooth;
         b = b * (1 - wSmooth) + bb * wSmooth;
       }
 
-      // Unsharp mask clarity boost
       if (sharpStrength > 0) {
         r += (r - br) * sharpStrength;
         g += (g - bg) * sharpStrength;
@@ -304,10 +538,39 @@ function applyPixelRetouchAndColor(
       }
     }
 
-    if (warmth !== 0) {
-      r += rShift;
-      g += gShift;
-      b += bShift;
+    // Highlights & Shadows recovery
+    if (highlights !== 0 || shadows !== 0) {
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      let delta = 0;
+      if (shadows !== 0) {
+        const shadowWeight = Math.pow(1 - lum, 2);
+        delta += shadows * 1.15 * shadowWeight;
+      }
+      if (highlights !== 0) {
+        const highWeight = Math.pow(lum, 2);
+        delta += highlights * 1.05 * highWeight;
+      }
+      r += delta;
+      g += delta;
+      b += delta;
+    }
+
+    // Vibrance (protects saturated skin tones while boosting muted hues)
+    if (vibFactor !== 0) {
+      const maxC = Math.max(r, g, b);
+      const minC = Math.min(r, g, b);
+      const curSat = maxC > 0 ? (maxC - minC) / maxC : 0;
+      const amt = vibFactor * (1 - curSat) * 0.9;
+      const avg = (r + g + b) / 3;
+      r += (r - avg) * amt;
+      g += (g - avg) * amt;
+      b += (b - avg) * amt;
+    }
+
+    if (warmth !== 0 || tint !== 0) {
+      r += rTemp;
+      g += gTemp;
+      b += bTemp;
     }
 
     src[i] = r < 0 ? 0 : r > 255 ? 255 : Math.round(r);
@@ -316,6 +579,44 @@ function applyPixelRetouchAndColor(
   }
 
   ctx.putImageData(srcImg, 0, 0);
+}
+
+function computeCanvasHistogram(canvas: HTMLCanvasElement): ImageHistogram {
+  const bins = 32;
+  const r = new Array<number>(bins).fill(0);
+  const g = new Array<number>(bins).fill(0);
+  const b = new Array<number>(bins).fill(0);
+  const l = new Array<number>(bins).fill(0);
+
+  const sampleCanvas = document.createElement('canvas');
+  sampleCanvas.width = 128;
+  sampleCanvas.height = 128;
+  const sCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+  if (!sCtx) return { r, g, b, l };
+
+  sCtx.drawImage(canvas, 0, 0, 128, 128);
+  const data = sCtx.getImageData(0, 0, 128, 128).data;
+
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 20) continue;
+    const rv = data[i];
+    const gv = data[i + 1];
+    const bv = data[i + 2];
+    const lv = Math.round(0.299 * rv + 0.587 * gv + 0.114 * bv);
+    r[Math.min(bins - 1, rv >> 3)]++;
+    g[Math.min(bins - 1, gv >> 3)]++;
+    b[Math.min(bins - 1, bv >> 3)]++;
+    l[Math.min(bins - 1, lv >> 3)]++;
+  }
+
+  const maxPeak = Math.max(1, ...r, ...g, ...b, ...l);
+  for (let i = 0; i < bins; i++) {
+    r[i] = r[i] / maxPeak;
+    g[i] = g[i] / maxPeak;
+    b[i] = b[i] / maxPeak;
+    l[i] = l[i] / maxPeak;
+  }
+  return { r, g, b, l };
 }
 
 export async function processImageFile(
@@ -328,69 +629,124 @@ export async function processImageFile(
     const rotate = opts.rotateDeg ?? 0;
     const isQuarterTurn = rotate === 90 || rotate === 270;
 
-    // Cap working retouch canvas safely to 1800px max side so retouching & backdrop matting stay instant
-    const rawStageW = isQuarterTurn ? img.naturalHeight : img.naturalWidth;
-    const rawStageH = isQuarterTurn ? img.naturalWidth : img.naturalHeight;
+    // Step 1: Prepare unrotated source stage (cap cleanly if heavy retouch or cutout is active)
+    const rawW = img.naturalWidth;
+    const rawH = img.naturalHeight;
+    const backdropMode: BackdropMode =
+      opts.backdropMode ?? (opts.bgColor ? 'solid' : 'original');
+
     const needsPixelPass =
-      Boolean(opts.bgColor) ||
+      backdropMode !== 'original' ||
       (opts.warmth ?? 0) !== 0 ||
+      (opts.tint ?? 0) !== 0 ||
+      (opts.highlights ?? 0) !== 0 ||
+      (opts.shadows ?? 0) !== 0 ||
+      (opts.vibrance ?? 0) !== 0 ||
       (opts.skinSmooth ?? 0) > 0 ||
       (opts.sharpen ?? 0) > 0;
+
     const workScale =
-      needsPixelPass && Math.max(rawStageW, rawStageH) > 1600
-        ? 1600 / Math.max(rawStageW, rawStageH)
+      needsPixelPass && Math.max(rawW, rawH) > 1600
+        ? 1600 / Math.max(rawW, rawH)
         : 1;
 
-    const stageW = Math.max(1, Math.round(rawStageW * workScale));
-    const stageH = Math.max(1, Math.round(rawStageH * workScale));
-    const stageCanvas = document.createElement('canvas');
-    stageCanvas.width = stageW;
-    stageCanvas.height = stageH;
-    const sCtx = stageCanvas.getContext('2d');
-    if (!sCtx) throw new Error('Canvas 2D context is unavailable.');
+    const srcW = Math.max(1, Math.round(rawW * workScale));
+    const srcH = Math.max(1, Math.round(rawH * workScale));
+    const retouchCanvas = document.createElement('canvas');
+    retouchCanvas.width = srcW;
+    retouchCanvas.height = srcH;
+    const rCtx = retouchCanvas.getContext('2d');
+    if (!rCtx) throw new Error('Canvas 2D context is unavailable.');
 
     const bright = opts.brightness ?? 100;
     const cont = opts.contrast ?? 100;
     const sat = opts.saturation ?? 100;
     const gray = opts.grayscale ? 'grayscale(100%) ' : '';
-    sCtx.filter = `${gray}brightness(${bright}%) contrast(${cont}%) saturate(${sat}%)`;
+    rCtx.filter = `${gray}brightness(${bright}%) contrast(${cont}%) saturate(${sat}%)`;
+    rCtx.drawImage(img, 0, 0, srcW, srcH);
+    rCtx.filter = 'none';
 
-    sCtx.save();
-    sCtx.translate(stageW / 2, stageH / 2);
-    const totalAngleRad = ((rotate + (opts.fineAngle ?? 0)) * Math.PI) / 180;
-    if (totalAngleRad !== 0) sCtx.rotate(totalAngleRad);
-    if (opts.flipH) sCtx.scale(-1, 1);
-    const drawBaseW = img.naturalWidth * workScale;
-    const drawBaseH = img.naturalHeight * workScale;
-    sCtx.drawImage(img, -drawBaseW / 2, -drawBaseH / 2, drawBaseW, drawBaseH);
-    sCtx.restore();
-    sCtx.filter = 'none';
+    applyPhotoshopToneAndRetouch(retouchCanvas, {
+      warmth: opts.warmth ?? 0,
+      tint: opts.tint ?? 0,
+      highlights: opts.highlights ?? 0,
+      shadows: opts.shadows ?? 0,
+      vibrance: opts.vibrance ?? 0,
+      skinSmooth: opts.skinSmooth ?? 0,
+      sharpen: opts.sharpen ?? 0,
+    });
 
-    if (opts.bgColor) {
-      applyStudioBackgroundReplace(
-        stageCanvas,
-        opts.bgColor,
-        opts.bgTolerance ?? 36,
-        opts.bgFeather ?? 12
-      );
+    // Apply Cutout Alpha Mask (either Gemini AI + Brush refined mask, or fallback perimeter matte)
+    if (backdropMode !== 'original') {
+      if (opts.cutoutMaskCanvas) {
+        const feather = Math.max(0, opts.maskFeather ?? 1.5);
+        const shrink = opts.maskShrink ?? 0;
+
+        // Apply optional mask feather / subtle edge shrink cleanly before masking
+        const adjMask = document.createElement('canvas');
+        adjMask.width = srcW;
+        adjMask.height = srcH;
+        const aCtx = adjMask.getContext('2d', { willReadFrequently: true });
+        if (aCtx) {
+          if (feather > 0) aCtx.filter = `blur(${feather}px)`;
+          aCtx.drawImage(opts.cutoutMaskCanvas, 0, 0, srcW, srcH);
+          aCtx.filter = 'none';
+
+          if (shrink !== 0) {
+            const mData = aCtx.getImageData(0, 0, srcW, srcH);
+            const px = mData.data;
+            const thresholdShift = shrink * 18;
+            for (let i = 3; i < px.length; i += 4) {
+              const a = px[i];
+              if (a > 0 && a < 255) {
+                px[i] = Math.max(0, Math.min(255, Math.round(a - thresholdShift)));
+              }
+            }
+            aCtx.putImageData(mData, 0, 0);
+          }
+
+          rCtx.save();
+          rCtx.globalCompositeOperation = 'destination-in';
+          rCtx.drawImage(adjMask, 0, 0, srcW, srcH);
+          rCtx.restore();
+        }
+      } else {
+        applyFallbackFloodBackground(
+          retouchCanvas,
+          opts.bgTolerance ?? 36,
+          opts.bgFeather ?? 12
+        );
+      }
     }
 
-    applyPixelRetouchAndColor(
-      stageCanvas,
-      opts.warmth ?? 0,
-      opts.skinSmooth ?? 0,
-      opts.sharpen ?? 0
-    );
+    // Step 2: Rotate & Flip subject onto oriented stage
+    const stageW = isQuarterTurn ? srcH : srcW;
+    const stageH = isQuarterTurn ? srcW : srcH;
+    const orientedCanvas = document.createElement('canvas');
+    orientedCanvas.width = stageW;
+    orientedCanvas.height = stageH;
+    const oCtx = orientedCanvas.getContext('2d');
+    if (!oCtx) throw new Error('Canvas unavailable.');
 
-    // Step 2: Resize / crop / pan / zoom / border into final output canvas
-    let outW = rawStageW;
-    let outH = rawStageH;
+    oCtx.save();
+    oCtx.translate(stageW / 2, stageH / 2);
+    const totalAngleRad = ((rotate + (opts.fineAngle ?? 0)) * Math.PI) / 180;
+    if (totalAngleRad !== 0) oCtx.rotate(totalAngleRad);
+    oCtx.scale(opts.flipH ? -1 : 1, opts.flipV ? -1 : 1);
+    oCtx.drawImage(retouchCanvas, -srcW / 2, -srcH / 2, srcW, srcH);
+    oCtx.restore();
+
+    // Step 3: Final Dimensions + Backdrop Layer + Crop/Pan/Zoom + Vignette + Border
+    const rawOutW = isQuarterTurn ? rawH : rawW;
+    const rawOutH = isQuarterTurn ? rawW : rawH;
+    let outW = rawOutW;
+    let outH = rawOutH;
     if (opts.targetWidth && opts.targetHeight) {
       outW = opts.targetWidth;
       outH = opts.targetHeight;
     } else if (opts.targetWidth) {
       outW = opts.targetWidth;
-      outH = Math.round((rawStageH / rawStageW) * opts.targetWidth);
+      outH = Math.round((rawOutH / rawOutW) * opts.targetWidth);
     }
 
     const canvas = document.createElement('canvas');
@@ -400,11 +756,6 @@ export async function processImageFile(
     if (!ctx) throw new Error('Canvas 2D context is unavailable.');
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-
-    if (opts.format === 'image/jpeg' || opts.fitMode === 'contain') {
-      ctx.fillStyle = opts.bgColor || '#ffffff';
-      ctx.fillRect(0, 0, outW, outH);
-    }
 
     const border = Math.max(
       0,
@@ -418,46 +769,57 @@ export async function processImageFile(
     if (border > 0) {
       ctx.fillStyle = opts.borderColor || '#ffffff';
       ctx.fillRect(0, 0, outW, outH);
-      if (opts.format !== 'image/jpeg') {
-        ctx.clearRect(innerX, innerY, innerW, innerH);
-        if (opts.fitMode === 'contain') {
-          ctx.fillStyle = opts.bgColor || '#ffffff';
-          ctx.fillRect(innerX, innerY, innerW, innerH);
-        }
-      } else {
-        ctx.fillStyle = opts.bgColor || '#ffffff';
-        ctx.fillRect(innerX, innerY, innerW, innerH);
-      }
+      ctx.clearRect(innerX, innerY, innerW, innerH);
     }
-
-    const zoom = Math.max(1, Math.min(2.5, opts.zoom ?? 1));
-    const panX = Math.max(-100, Math.min(100, opts.panX ?? 0)) / 100;
-    const panY = Math.max(-100, Math.min(100, opts.panY ?? 0)) / 100;
 
     ctx.save();
     ctx.beginPath();
     ctx.rect(innerX, innerY, innerW, innerH);
     ctx.clip();
 
+    // Paint Studio Backdrop inside inner frame (remains perfectly centered regardless of pan/zoom!)
+    const wantsTransparent = backdropMode === 'transparent' && opts.format !== 'image/jpeg';
+    if (!wantsTransparent) {
+      if (backdropMode === 'gradient' && opts.bgGradient) {
+        const cx = innerX + innerW * 0.5;
+        const cy = innerY + innerH * 0.42;
+        const rad = Math.max(innerW, innerH) * 0.72;
+        const grad = ctx.createRadialGradient(cx, cy, rad * 0.08, cx, cy, rad);
+        grad.addColorStop(0, opts.bgGradient.from);
+        grad.addColorStop(1, opts.bgGradient.to);
+        ctx.fillStyle = grad;
+        ctx.fillRect(innerX, innerY, innerW, innerH);
+      } else if (backdropMode === 'solid' && opts.bgColor) {
+        ctx.fillStyle = opts.bgColor;
+        ctx.fillRect(innerX, innerY, innerW, innerH);
+      } else if (opts.format === 'image/jpeg' || opts.fitMode === 'contain' || backdropMode === 'transparent') {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(innerX, innerY, innerW, innerH);
+      }
+    }
+
+    const zoom = Math.max(0.5, Math.min(3.0, opts.zoom ?? 1));
+    const panX = Math.max(-100, Math.min(100, opts.panX ?? 0)) / 100;
+    const panY = Math.max(-100, Math.min(100, opts.panY ?? 0)) / 100;
+
     if (opts.targetWidth && opts.targetHeight && opts.fitMode === 'contain') {
       const scale = Math.min(innerW / stageW, innerH / stageH) * zoom;
       const drawW = stageW * scale;
       const drawH = stageH * scale;
-      const dx = innerX + (innerW - drawW) / 2 + panX * innerW * 0.35;
-      const dy = innerY + (innerH - drawH) / 2 + panY * innerH * 0.35;
-      ctx.drawImage(stageCanvas, 0, 0, stageW, stageH, dx, dy, drawW, drawH);
+      const dx = innerX + (innerW - drawW) / 2 + panX * innerW * 0.4;
+      const dy = innerY + (innerH - drawH) / 2 + panY * innerH * 0.4;
+      ctx.drawImage(orientedCanvas, 0, 0, stageW, stageH, dx, dy, drawW, drawH);
     } else {
       const scale = Math.max(innerW / stageW, innerH / stageH) * zoom;
       const drawW = stageW * scale;
       const drawH = stageH * scale;
-      const maxShiftX = Math.max(innerW * 0.25, (drawW - innerW) / 2);
-      const maxShiftY = Math.max(innerH * 0.25, (drawH - innerH) / 2);
+      const maxShiftX = Math.max(innerW * 0.3, (drawW - innerW) / 2);
+      const maxShiftY = Math.max(innerH * 0.3, (drawH - innerH) / 2);
       const dx = innerX + (innerW - drawW) / 2 + panX * maxShiftX;
       const dy = innerY + (innerH - drawH) / 2 + panY * maxShiftY;
-      ctx.drawImage(stageCanvas, 0, 0, stageW, stageH, dx, dy, drawW, drawH);
+      ctx.drawImage(orientedCanvas, 0, 0, stageW, stageH, dx, dy, drawW, drawH);
     }
 
-    // Subtle studio vignette overlay if requested
     if ((opts.vignette ?? 0) > 0) {
       const vigAlpha = Math.min(0.75, ((opts.vignette ?? 0) / 100) * 1.1);
       const cx = innerX + innerW / 2;
@@ -472,6 +834,7 @@ export async function processImageFile(
 
     ctx.restore();
 
+    const histogram = computeCanvasHistogram(canvas);
     let finalBlob = await canvasToBlob(canvas, opts.format, opts.quality);
 
     if (
@@ -509,6 +872,7 @@ export async function processImageFile(
       originalSize: file.size,
       compressedSize: finalBlob.size,
       ext,
+      histogram,
     };
   } finally {
     URL.revokeObjectURL(objectUrl);
@@ -520,7 +884,7 @@ export async function generateCustomPrintSheet(
   opts: PrintSheetOptions
 ): Promise<PrintSheetOutput> {
   const paperDim = PAPER_DIMENSIONS_MM[opts.paper];
-  const pxPerMm = 300 / 25.4; // Crisp 300 DPI print density
+  const pxPerMm = 300 / 25.4;
   const W = Math.round(paperDim.w * pxPerMm);
   const H = Math.round(paperDim.h * pxPerMm);
 
@@ -544,12 +908,10 @@ export async function generateCustomPrintSheet(
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, W, H);
 
-  // Center the grid horizontally and place cleanly from top margin
   const totalGridW = cols * cellW + (cols - 1) * gapPx;
   const startX = Math.floor((W - totalGridW) / 2);
   const startY = marginPx;
 
-  // Load images cleanly and build expanded queue up to maxCapacity
   const loadedEntries: Array<{ img: HTMLImageElement; srcUrl: string; copies: number }> = [];
   try {
     for (const item of inputs) {
@@ -573,7 +935,6 @@ export async function generateCustomPrintSheet(
       const x = startX + c * (cellW + gapPx);
       const y = startY + r * (cellH + gapPx);
 
-      // Cover-crop cleanly into exact physical mm cell
       const srcRatio = img.naturalWidth / img.naturalHeight;
       const dstRatio = cellW / cellH;
       let sx = 0;
