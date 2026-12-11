@@ -35,6 +35,7 @@ import {
   generateAiCutoutMask,
   generateCustomPrintSheet,
   generatePrintSheetPdfBlob,
+  magicWandMaskEdit,
   PAPER_DIMENSIONS_MM,
   processImageFile,
   type BackdropMode,
@@ -58,7 +59,7 @@ interface BatchItem {
 
 type StudioWorkspaceMode = 'editor' | 'print-sheet';
 type EditorDockTab = 'adjust' | 'cutout' | 'passport' | 'batch';
-type CanvasTool = 'move' | 'erase-brush' | 'restore-brush';
+type CanvasTool = 'move' | 'magic-erase' | 'erase-brush' | 'restore-brush';
 
 type SizePresetId =
   | 'original'
@@ -442,6 +443,7 @@ interface EditorSnapshot {
   bgGradient: { from: string; to: string };
   maskFeather: number;
   maskShrink: number;
+  decontaminate: number;
 }
 
 const HistogramWidget: React.FC<{ histogram?: ImageHistogram; lang: Language }> = ({
@@ -570,6 +572,8 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
   });
   const [maskFeather, setMaskFeather] = useState<number>(1.5);
   const [maskShrink, setMaskShrink] = useState<number>(0);
+  const [decontaminate, setDecontaminate] = useState<number>(60);
+  const [magicTolerance, setMagicTolerance] = useState<number>(24);
   const [brushSize, setBrushSize] = useState<number>(28);
   const [aiBusy, setAiBusy] = useState<boolean>(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -667,6 +671,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       bgGradient,
       maskFeather,
       maskShrink,
+      decontaminate,
     }),
     [
       activeLook,
@@ -679,6 +684,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       contrast,
       customH,
       customW,
+      decontaminate,
       fineAngle,
       fitMode,
       flipH,
@@ -775,6 +781,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
             cutoutMaskCanvas: masksRef.current[item.id] ?? null,
             maskFeather: cfg.maskFeather,
             maskShrink: cfg.maskShrink,
+            decontaminate: cfg.decontaminate,
             borderPx: cfg.borderPx,
             borderColor: cfg.borderColor,
           });
@@ -832,6 +839,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       setBgGradient(snap.bgGradient);
       setMaskFeather(snap.maskFeather);
       setMaskShrink(snap.maskShrink);
+      setDecontaminate(snap.decontaminate);
       runCompression(items, snap);
     },
     [items, runCompression]
@@ -998,6 +1006,9 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
     setSharpen(0);
     setVignette(0);
     setBorderPx(0);
+    setMaskFeather(1.5);
+    setMaskShrink(0);
+    setDecontaminate(60);
     setBackdropMode('original');
     setAiError(null);
     runCompression(items, {
@@ -1022,6 +1033,9 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       sharpen: 0,
       vignette: 0,
       borderPx: 0,
+      maskFeather: 1.5,
+      maskShrink: 0,
+      decontaminate: 60,
       backdropMode: 'original',
     });
   };
@@ -1272,7 +1286,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
     if (ctx) ctx.clearRect(0, 0, ov.width, ov.height);
   };
 
-  const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handleViewportPointerDown = async (e: React.PointerEvent<HTMLDivElement>) => {
     if (!activeItem?.output) return;
     if (activeTool === 'move') {
       dragStateRef.current = {
@@ -1285,7 +1299,6 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       return;
     }
 
-    // Brush tool (Erase or Restore Mask)
     const maskCanvas = ensureEditableMask(activeItem);
     if (!maskCanvas) return;
 
@@ -1301,6 +1314,38 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
 
     const mapped = mapPointerToMask(e.clientX, e.clientY);
     if (!mapped) return;
+
+    if (activeTool === 'magic-erase') {
+      const normX = mapped.mx / mapped.maskCanvas.width;
+      const normY = mapped.my / mapped.maskCanvas.height;
+      setProcessing(true);
+      try {
+        await magicWandMaskEdit(
+          activeItem.file,
+          mapped.maskCanvas,
+          normX,
+          normY,
+          magicTolerance,
+          'erase'
+        );
+        let nextMode = backdropMode;
+        let nextFmt = format;
+        if (backdropMode === 'original') {
+          nextMode = 'transparent';
+          setBackdropMode('transparent');
+          if (format === 'image/jpeg') {
+            nextFmt = 'image/png';
+            setFormat('image/png');
+          }
+        }
+        setSplitCompare(false);
+        setMaskVersion((v) => v + 1);
+        await runCompression(items, { backdropMode: nextMode, format: nextFmt });
+      } finally {
+        setProcessing(false);
+      }
+      return;
+    }
 
     brushActiveRef.current = true;
     lastMaskPtRef.current = { x: mapped.vx, y: mapped.vy };
@@ -1806,6 +1851,23 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    setActiveTool('magic-erase');
+                    setDockTab('cutout');
+                    setSplitCompare(false);
+                  }}
+                  title={lang === 'bn' ? 'ম্যাজিক ওয়ান্ড (১ ক্লিকে পকেট মুছুন)' : 'Magic Wand Click Eraser'}
+                  className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
+                    activeTool === 'magic-erase'
+                      ? 'bg-amber-600 text-white shadow-sm'
+                      : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                  }`}
+                >
+                  <Wand2 className="h-4 w-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
                     setActiveTool('erase-brush');
                     setDockTab('cutout');
                     setSplitCompare(false);
@@ -1895,7 +1957,11 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                 {activeTool !== 'move' && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs dark:border-indigo-900/50 dark:bg-indigo-950/40">
                     <span className="font-semibold text-indigo-900 dark:text-indigo-200">
-                      {activeTool === 'erase-brush'
+                      {activeTool === 'magic-erase'
+                        ? lang === 'bn'
+                          ? 'ম্যাজিক ওয়ান্ড সক্রিয়: যে অংশ বাদ দিতে চান সেখানে ১ ক্লিক করুন'
+                          : 'Magic Eraser active: click any leftover background spot to remove cleanly'
+                        : activeTool === 'erase-brush'
                         ? lang === 'bn'
                           ? 'মুছার ব্রাশ সক্রিয়: যে অংশ বাদ দিতে চান সেখানে ঘষুন'
                           : 'Erase Brush active: paint over areas to remove'
@@ -1910,7 +1976,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                           onClick={handleUndoMaskStroke}
                           className="rounded-md bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 shadow-2xs hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200"
                         >
-                          {lang === 'bn' ? 'ব্রাশ আনডু' : 'Undo Stroke'}
+                          {lang === 'bn' ? 'আনডু ক্লিক/ব্রাশ' : 'Undo Step'}
                         </button>
                       )}
                       <button
@@ -2477,32 +2543,47 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   )}
                 </div>
 
-                {/* Mask Refine Brush + Edge Feather / Shrink */}
+                {/* Mask Refine Brush, Magic Wand Click Eraser & Anti-Halo Controls */}
                 <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-900 dark:text-white">
-                      {lang === 'bn' ? 'মাস্ক রিফাইন ব্রাশ ও এজ' : 'Refine Cutout Mask'}
+                      {lang === 'bn' ? 'মাস্ক রিফাইন ও অ্যান্টি-হ্যালো' : 'Refine Cutout & Anti-Halo'}
                     </span>
                     <span className="font-mono text-[11px] font-semibold text-slate-500">
-                      {brushSize}px
+                      {activeTool === 'magic-erase' ? `Tol ${magicTolerance}` : `${brushSize}px`}
                     </span>
                   </div>
 
-                  <div className="mt-2 grid grid-cols-2 gap-2">
+                  <div className="mt-2 grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTool((t) => (t === 'magic-erase' ? 'move' : 'magic-erase'));
+                        setSplitCompare(false);
+                      }}
+                      className={`flex min-h-[36px] items-center justify-center gap-1 rounded-lg border text-[11px] font-semibold transition-colors ${
+                        activeTool === 'magic-erase'
+                          ? 'border-amber-600 bg-amber-600 text-white'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200'
+                      }`}
+                    >
+                      <Wand2 className="h-3.5 w-3.5" />
+                      <span>{lang === 'bn' ? 'ম্যাজিক ক্লিক' : 'Magic Erase'}</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
                         setActiveTool((t) => (t === 'erase-brush' ? 'move' : 'erase-brush'));
                         setSplitCompare(false);
                       }}
-                      className={`flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                      className={`flex min-h-[36px] items-center justify-center gap-1 rounded-lg border text-[11px] font-semibold transition-colors ${
                         activeTool === 'erase-brush'
                           ? 'border-rose-600 bg-rose-600 text-white'
                           : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200'
                       }`}
                     >
                       <Eraser className="h-3.5 w-3.5" />
-                      <span>{lang === 'bn' ? 'মুছার ব্রাশ' : 'Erase Brush'}</span>
+                      <span>{lang === 'bn' ? 'মুছার ব্রাশ' : 'Erase'}</span>
                     </button>
                     <button
                       type="button"
@@ -2510,22 +2591,22 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                         setActiveTool((t) => (t === 'restore-brush' ? 'move' : 'restore-brush'));
                         setSplitCompare(false);
                       }}
-                      className={`flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                      className={`flex min-h-[36px] items-center justify-center gap-1 rounded-lg border text-[11px] font-semibold transition-colors ${
                         activeTool === 'restore-brush'
                           ? 'border-emerald-600 bg-emerald-600 text-white'
                           : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200'
                       }`}
                     >
                       <Brush className="h-3.5 w-3.5" />
-                      <span>{lang === 'bn' ? 'ফেরানোর ব্রাশ' : 'Restore Brush'}</span>
+                      <span>{lang === 'bn' ? 'ফেরানোর ব্রাশ' : 'Restore'}</span>
                     </button>
                   </div>
 
-                  <div className="mt-2.5 grid grid-cols-3 gap-2">
+                  <div className="mt-2.5 grid grid-cols-2 gap-2.5">
                     <div>
                       <div className="flex justify-between text-[10px] font-semibold text-slate-600 dark:text-slate-400">
-                        <span>{lang === 'bn' ? 'ব্রাশ' : 'Brush'}</span>
-                        <span className="font-mono">{brushSize}</span>
+                        <span>{lang === 'bn' ? 'ব্রাশ সাইজ' : 'Brush Size'}</span>
+                        <span className="font-mono">{brushSize}px</span>
                       </div>
                       <input
                         type="range"
@@ -2538,8 +2619,22 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                     </div>
                     <div>
                       <div className="flex justify-between text-[10px] font-semibold text-slate-600 dark:text-slate-400">
-                        <span>{lang === 'bn' ? 'ফিদার' : 'Feather'}</span>
-                        <span className="font-mono">{maskFeather.toFixed(1)}</span>
+                        <span>{lang === 'bn' ? 'ম্যাজিক রেঞ্জ' : 'Magic Tolerance'}</span>
+                        <span className="font-mono">{magicTolerance}</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={8}
+                        max={65}
+                        value={magicTolerance}
+                        onChange={(e) => setMagicTolerance(Number(e.target.value))}
+                        className="mt-1 w-full accent-amber-600"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-[10px] font-semibold text-slate-600 dark:text-slate-400">
+                        <span>{lang === 'bn' ? 'ফিদার' : 'Edge Feather'}</span>
+                        <span className="font-mono">{maskFeather.toFixed(1)}px</span>
                       </div>
                       <input
                         type="range"
@@ -2576,6 +2671,32 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                         className="mt-1 w-full accent-indigo-600"
                       />
                     </div>
+                  </div>
+
+                  <div className="mt-2.5 border-t border-slate-100 pt-2 dark:border-slate-800">
+                    <div className="flex justify-between text-[10px] font-semibold text-slate-600 dark:text-slate-400">
+                      <span>
+                        {lang === 'bn' ? 'অ্যান্টি-হ্যালো (সাদা বর্ডার রিমুভ)' : 'Anti-Halo Color Decontaminate'}
+                      </span>
+                      <span className="font-mono">{decontaminate}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={decontaminate}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        setDecontaminate(v);
+                        scheduleReprocess({ decontaminate: v });
+                      }}
+                      onMouseUp={() => {
+                        pushHistory();
+                        runCompression(items, { decontaminate });
+                      }}
+                      className="mt-1 w-full accent-indigo-600"
+                    />
                   </div>
                 </div>
 

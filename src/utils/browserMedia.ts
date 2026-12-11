@@ -52,6 +52,7 @@ export interface ImageProcessOptions {
   cutoutMaskCanvas?: HTMLCanvasElement | null;
   maskFeather?: number; // 0..10
   maskShrink?: number; // -8..+8
+  decontaminate?: number; // 0..100 edge color decontamination (anti-halo)
   bgTolerance?: number; // fallback flood fill tolerance when no AI mask
   bgFeather?: number;
   borderPx?: number;
@@ -74,9 +75,11 @@ export interface ProcessedImageOutput {
 
 export interface AiSegmentationResponse {
   subjectLabel: string;
+  backgroundType?: 'uniform' | 'gradient' | 'textured' | 'complex';
   boundingBox: { ymin: number; xmin: number; ymax: number; xmax: number };
   contourPolygons: Array<Array<{ x: number; y: number }>>;
   innerHoles?: Array<Array<{ x: number; y: number }>>;
+  softEdgeRegions?: Array<{ ymin: number; xmin: number; ymax: number; xmax: number }>;
   backgroundColors?: string[];
   foregroundColors?: string[];
 }
@@ -167,16 +170,65 @@ function parseHexRgb(hex: string): [number, number, number] {
   return [255, 255, 255];
 }
 
-function colorDist(r1: number, g1: number, b1: number, r2: number, g2: number, b2: number): number {
+function perceptualDist(
+  r1: number,
+  g1: number,
+  b1: number,
+  r2: number,
+  g2: number,
+  b2: number
+): number {
+  const rMean = (r1 + r2) * 0.5;
   const dr = r1 - r2;
   const dg = g1 - g2;
   const db = b1 - b2;
-  return Math.sqrt(dr * dr + dg * dg + db * db);
+  return Math.sqrt(
+    (2 + rMean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rMean) / 256) * db * db
+  );
+}
+
+function traceSmoothPolygon(
+  ctx: CanvasRenderingContext2D,
+  poly: Array<{ x: number; y: number }>,
+  mw: number,
+  mh: number
+): void {
+  if (poly.length < 3) return;
+  const pts = poly.map((p) => ({
+    x: Math.max(0, Math.min(mw, (p.x / 1000) * mw)),
+    y: Math.max(0, Math.min(mh, (p.y / 1000) * mh)),
+    onEdge: p.x <= 4 || p.x >= 996 || p.y <= 4 || p.y >= 996,
+  }));
+
+  const n = pts.length;
+  const firstMidX = (pts[n - 1].x + pts[0].x) * 0.5;
+  const firstMidY = (pts[n - 1].y + pts[0].y) * 0.5;
+  ctx.beginPath();
+  ctx.moveTo(firstMidX, firstMidY);
+  for (let i = 0; i < n; i++) {
+    const curr = pts[i];
+    const next = pts[(i + 1) % n];
+    const midX = (curr.x + next.x) * 0.5;
+    const midY = (curr.y + next.y) * 0.5;
+    if (curr.onEdge) {
+      ctx.lineTo(curr.x, curr.y);
+      ctx.lineTo(midX, midY);
+    } else {
+      ctx.quadraticCurveTo(curr.x, curr.y, midX, midY);
+    }
+  }
+  ctx.closePath();
+  ctx.fill();
 }
 
 /**
  * Calls server-side /api/remove-bg (powered by free-tier gemini-4-hydrogen)
- * and builds an editable high-resolution RGBA alpha mask canvas aligned with the original image.
+ * and runs Photoshop-style 5-stage local spatial-color trimap alpha matting:
+ * 1) Smooth Bezier rasterization of dense AI contour & inner holes
+ * 2) Adaptive trimap + softEdgeRegions boost around hair/fur
+ * 3) Edge-stopped connected background flood inside boundary & pockets
+ * 4) 12x12 spatially-tiled local FG/BG color modeling + alpha unmixing
+ * 5) Boundary ribbon guided smoothing & isolated island cleanup
  */
 export async function generateAiCutoutMask(file: File): Promise<{
   maskCanvas: HTMLCanvasElement;
@@ -186,8 +238,8 @@ export async function generateAiCutoutMask(file: File): Promise<{
   try {
     const img = await loadImageElement(srcUrl);
 
-    // Prepare compact <= 768px payload for low-latency Gemini segmentation
-    const maxAnalysisSide = 768;
+    // Send sharp <= 1024px analysis image so Gemini sees hair, collars, fingers, and inner gaps
+    const maxAnalysisSide = 1024;
     const scale = Math.min(1, maxAnalysisSide / Math.max(img.naturalWidth, img.naturalHeight));
     const aw = Math.max(64, Math.round(img.naturalWidth * scale));
     const ah = Math.max(64, Math.round(img.naturalHeight * scale));
@@ -198,7 +250,7 @@ export async function generateAiCutoutMask(file: File): Promise<{
     if (!pCtx) throw new Error('Canvas unavailable.');
     pCtx.drawImage(img, 0, 0, aw, ah);
 
-    const dataUrl = prepCanvas.toDataURL('image/jpeg', 0.86);
+    const dataUrl = prepCanvas.toDataURL('image/jpeg', 0.9);
     const base64 = dataUrl.split(',')[1] || '';
 
     const resp = await fetch('/api/remove-bg', {
@@ -217,13 +269,11 @@ export async function generateAiCutoutMask(file: File): Promise<{
       );
     }
 
-    // Build refined working mask canvas up to 1400px max side
     const maxMaskSide = 1400;
     const mScale = Math.min(1, maxMaskSide / Math.max(img.naturalWidth, img.naturalHeight));
     const mw = Math.max(64, Math.round(img.naturalWidth * mScale));
     const mh = Math.max(64, Math.round(img.naturalHeight * mScale));
 
-    // Render photo at mask resolution to run color-likelihood edge refinement
     const workCanvas = document.createElement('canvas');
     workCanvas.width = mw;
     workCanvas.height = mh;
@@ -232,7 +282,7 @@ export async function generateAiCutoutMask(file: File): Promise<{
     wCtx.drawImage(img, 0, 0, mw, mh);
     const photoData = wCtx.getImageData(0, 0, mw, mh).data;
 
-    // Step 1: Rasterize Gemini outer contour polygons (white) and inner holes (black)
+    // Stage 1: Smooth Bezier contour + inner holes rasterization
     const rawMaskCanvas = document.createElement('canvas');
     rawMaskCanvas.width = mw;
     rawMaskCanvas.height = mh;
@@ -244,36 +294,23 @@ export async function generateAiCutoutMask(file: File): Promise<{
 
     rCtx.fillStyle = '#FFFFFF';
     for (const poly of payload.contourPolygons) {
-      if (!Array.isArray(poly) || poly.length < 3) continue;
-      rCtx.beginPath();
-      poly.forEach((pt, i) => {
-        const px = Math.max(0, Math.min(mw, (pt.x / 1000) * mw));
-        const py = Math.max(0, Math.min(mh, (pt.y / 1000) * mh));
-        if (i === 0) rCtx.moveTo(px, py);
-        else rCtx.lineTo(px, py);
-      });
-      rCtx.closePath();
-      rCtx.fill();
+      traceSmoothPolygon(rCtx, poly, mw, mh);
     }
 
     if (Array.isArray(payload.innerHoles)) {
       rCtx.fillStyle = '#000000';
       for (const hole of payload.innerHoles) {
-        if (!Array.isArray(hole) || hole.length < 3) continue;
-        rCtx.beginPath();
-        hole.forEach((pt, i) => {
-          const px = Math.max(0, Math.min(mw, (pt.x / 1000) * mw));
-          const py = Math.max(0, Math.min(mh, (pt.y / 1000) * mh));
-          if (i === 0) rCtx.moveTo(px, py);
-          else rCtx.lineTo(px, py);
-        });
-        rCtx.closePath();
-        rCtx.fill();
+        traceSmoothPolygon(rCtx, hole, mw, mh);
       }
     }
 
-    // Step 2: Create blurred soft boundary strip (~14px) to separate Definite BG, Transition Band, Definite FG
-    const bandRadius = Math.max(6, Math.round(Math.min(mw, mh) * 0.018));
+    // Stage 2: Build adaptive Trimap band + wide hair/fur band
+    const bgType = payload.backgroundType || 'complex';
+    const isCleanBg = bgType === 'uniform' || bgType === 'gradient';
+    const baseBandFrac = isCleanBg ? 0.036 : 0.028;
+    const bandRadius = Math.max(8, Math.round(Math.min(mw, mh) * baseBandFrac));
+    const wideBandRadius = Math.max(14, Math.round(bandRadius * 1.65));
+
     const bandCanvas = document.createElement('canvas');
     bandCanvas.width = mw;
     bandCanvas.height = mh;
@@ -282,32 +319,255 @@ export async function generateAiCutoutMask(file: File): Promise<{
     bCtx.filter = `blur(${bandRadius}px)`;
     bCtx.drawImage(rawMaskCanvas, 0, 0);
 
+    const wideBandCanvas = document.createElement('canvas');
+    wideBandCanvas.width = mw;
+    wideBandCanvas.height = mh;
+    const wbCtx = wideBandCanvas.getContext('2d', { willReadFrequently: true });
+    if (wbCtx) {
+      wbCtx.filter = `blur(${wideBandRadius}px)`;
+      wbCtx.drawImage(rawMaskCanvas, 0, 0);
+    }
+
     const rawData = rCtx.getImageData(0, 0, mw, mh).data;
     const bandData = bCtx.getImageData(0, 0, mw, mh).data;
+    const wideBandData = wbCtx ? wbCtx.getImageData(0, 0, mw, mh).data : bandData;
 
-    // Collect local RGB samples from Definite BG and Definite FG + AI-reported swatches
-    const bgPalette: Array<[number, number, number]> = (payload.backgroundColors || [])
+    // Precompute soft-edge mask pixels (hair/fur/flyaway regions from Gemini)
+    const softRegions = (payload.softEdgeRegions || []).map((b) => ({
+      x0: (b.xmin / 1000) * mw,
+      y0: (b.ymin / 1000) * mh,
+      x1: (b.xmax / 1000) * mw,
+      y1: (b.ymax / 1000) * mh,
+    }));
+
+    const pixelCount = mw * mh;
+    const bValArr = new Float32Array(pixelCount);
+    const inSoftRegion = new Uint8Array(pixelCount);
+
+    for (let y = 0; y < mh; y++) {
+      for (let x = 0; x < mw; x++) {
+        const p = y * mw + x;
+        let isSoft = 0;
+        for (let s = 0; s < softRegions.length; s++) {
+          const sr = softRegions[s];
+          if (x >= sr.x0 && x <= sr.x1 && y >= sr.y0 && y <= sr.y1) {
+            isSoft = 1;
+            break;
+          }
+        }
+        inSoftRegion[p] = isSoft;
+        bValArr[p] = (isSoft ? wideBandData[p * 4] : bandData[p * 4]) / 255;
+      }
+    }
+
+    // Stage 3: Edge-stopped connected BG flood from Definite BG into Unknown Band & pockets
+    const connBg = new Uint8Array(pixelCount);
+    const visited = new Uint8Array(pixelCount);
+    const queue = new Int32Array(pixelCount);
+    let head = 0;
+    let tail = 0;
+
+    for (let p = 0; p < pixelCount; p++) {
+      if (bValArr[p] <= 0.08) {
+        connBg[p] = 1;
+        visited[p] = 1;
+        queue[tail++] = p;
+      }
+    }
+
+    const maxFloodDist = isCleanBg ? 68 : 44;
+    const maxEdgeJump = isCleanBg ? 34 : 24;
+    const minAllowBVal = isCleanBg ? 0.91 : 0.84;
+
+    while (head < tail) {
+      const p = queue[head++];
+      const x = p % mw;
+      const y = (p - x) / mw;
+      const pIdx = p * 4;
+      const pr = photoData[pIdx];
+      const pg = photoData[pIdx + 1];
+      const pb = photoData[pIdx + 2];
+
+      const tryNeighbor = (np: number) => {
+        if (visited[np]) return;
+        const bv = bValArr[np];
+        if (bv >= minAllowBVal) return; // Never flood into Definite FG core
+        const nIdx = np * 4;
+        const nr = photoData[nIdx];
+        const ng = photoData[nIdx + 1];
+        const nb = photoData[nIdx + 2];
+        const diff = perceptualDist(pr, pg, pb, nr, ng, nb);
+        const lumDiff = Math.abs(
+          0.299 * (pr - nr) + 0.587 * (pg - ng) + 0.114 * (pb - nb)
+        );
+        // Stronger guard when moving deeper inside polygon (bv > 0.55)
+        const limit = bv > 0.55 ? maxFloodDist * 0.68 : maxFloodDist;
+        if (diff <= limit && lumDiff <= maxEdgeJump) {
+          visited[np] = 1;
+          connBg[np] = 1;
+          queue[tail++] = np;
+        }
+      };
+
+      if (x > 0) tryNeighbor(p - 1);
+      if (x < mw - 1) tryNeighbor(p + 1);
+      if (y > 0) tryNeighbor(p - mw);
+      if (y < mh - 1) tryNeighbor(p + mw);
+    }
+
+    // Stage 4: 12x12 Spatially-Tiled Local FG & BG Color Palettes
+    const GRID = 12;
+    const tileFg: Array<Array<[number, number, number]>> = Array.from(
+      { length: GRID * GRID },
+      () => []
+    );
+    const tileBg: Array<Array<[number, number, number]>> = Array.from(
+      { length: GRID * GRID },
+      () => []
+    );
+
+    const globalBg: Array<[number, number, number]> = (payload.backgroundColors || [])
       .filter((c) => typeof c === 'string' && c.startsWith('#'))
       .map((c) => parseHexRgb(c));
-    const fgPalette: Array<[number, number, number]> = (payload.foregroundColors || [])
+    const globalFg: Array<[number, number, number]> = (payload.foregroundColors || [])
       .filter((c) => typeof c === 'string' && c.startsWith('#'))
       .map((c) => parseHexRgb(c));
 
-    const sampleStep = Math.max(8, Math.floor(Math.min(mw, mh) / 28));
-    for (let y = 2; y < mh - 2; y += sampleStep) {
-      for (let x = 2; x < mw - 2; x += sampleStep) {
-        const idx = (y * mw + x) * 4;
-        const bVal = bandData[idx];
-        const rgb: [number, number, number] = [photoData[idx], photoData[idx + 1], photoData[idx + 2]];
-        if (bVal < 14 && bgPalette.length < 48) {
-          bgPalette.push(rgb);
-        } else if (bVal > 240 && fgPalette.length < 48) {
-          fgPalette.push(rgb);
+    const step = Math.max(4, Math.floor(Math.min(mw, mh) / 72));
+    for (let y = 1; y < mh - 1; y += step) {
+      const ty = Math.min(GRID - 1, Math.floor((y / mh) * GRID));
+      for (let x = 1; x < mw - 1; x += step) {
+        const tx = Math.min(GRID - 1, Math.floor((x / mw) * GRID));
+        const p = y * mw + x;
+        const idx = p * 4;
+        const rgb: [number, number, number] = [
+          photoData[idx],
+          photoData[idx + 1],
+          photoData[idx + 2],
+        ];
+        const tIdx = ty * GRID + tx;
+        if (bValArr[p] <= 0.1 || connBg[p] === 1) {
+          if (tileBg[tIdx].length < 24) tileBg[tIdx].push(rgb);
+        } else if (bValArr[p] >= 0.91 && connBg[p] === 0) {
+          if (tileFg[tIdx].length < 24) tileFg[tIdx].push(rgb);
         }
       }
     }
 
-    // Step 3: Refine alpha in the contour boundary band using Foreground vs Background color likelihood
+    // Precompute 3x3 neighborhood pooled palettes per tile
+    const poolFg: Array<Array<[number, number, number]>> = new Array(GRID * GRID);
+    const poolBg: Array<Array<[number, number, number]>> = new Array(GRID * GRID);
+    for (let ty = 0; ty < GRID; ty++) {
+      for (let tx = 0; tx < GRID; tx++) {
+        const fgList: Array<[number, number, number]> = [];
+        const bgList: Array<[number, number, number]> = [];
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = ty + dy;
+          if (ny < 0 || ny >= GRID) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = tx + dx;
+            if (nx < 0 || nx >= GRID) continue;
+            fgList.push(...tileFg[ny * GRID + nx]);
+            bgList.push(...tileBg[ny * GRID + nx]);
+          }
+        }
+        // Fallback if a tile edge had sparse neighbors
+        if (fgList.length === 0) fgList.push(...globalFg);
+        if (bgList.length === 0) bgList.push(...globalBg);
+        poolFg[ty * GRID + tx] = fgList.slice(0, 64);
+        poolBg[ty * GRID + tx] = bgList.slice(0, 64);
+      }
+    }
+
+    // Solve local likelihood + alpha unmixing in the Transition Band
+    const alphaBuf = new Float32Array(pixelCount);
+
+    for (let y = 0; y < mh; y++) {
+      const ty = Math.min(GRID - 1, Math.floor((y / mh) * GRID));
+      for (let x = 0; x < mw; x++) {
+        const p = y * mw + x;
+        const bv = bValArr[p];
+
+        if (bv <= 0.06) {
+          alphaBuf[p] = 0;
+          continue;
+        }
+        if (bv >= 0.94 && connBg[p] === 0) {
+          alphaBuf[p] = 1;
+          continue;
+        }
+
+        const tx = Math.min(GRID - 1, Math.floor((x / mw) * GRID));
+        const tIdx = ty * GRID + tx;
+        const fPal = poolFg[tIdx];
+        const bPal = poolBg[tIdx];
+        const idx = p * 4;
+        const pr = photoData[idx];
+        const pg = photoData[idx + 1];
+        const pb = photoData[idx + 2];
+
+        let alpha = rawData[idx] / 255;
+
+        if (fPal.length > 0 && bPal.length > 0) {
+          let minBg = 9999;
+          let bestB = bPal[0];
+          for (let k = 0; k < bPal.length; k++) {
+            const c = bPal[k];
+            const d = perceptualDist(pr, pg, pb, c[0], c[1], c[2]);
+            if (d < minBg) {
+              minBg = d;
+              bestB = c;
+            }
+          }
+
+          let minFg = 9999;
+          let bestF = fPal[0];
+          for (let k = 0; k < fPal.length; k++) {
+            const c = fPal[k];
+            const d = perceptualDist(pr, pg, pb, c[0], c[1], c[2]);
+            if (d < minFg) {
+              minFg = d;
+              bestF = c;
+            }
+          }
+
+          const fgProb = minBg / (minBg + minFg + 1e-4);
+
+          // Linear unmixing alpha along B -> F vector for semi-transparent hair/anti-aliased pixels
+          const fbR = bestF[0] - bestB[0];
+          const fbG = bestF[1] - bestB[1];
+          const fbB = bestF[2] - bestB[2];
+          const fbMag2 = fbR * fbR + fbG * fbG + fbB * fbB;
+          let unmixAlpha = fgProb;
+          if (fbMag2 > 650) {
+            const dot =
+              (pr - bestB[0]) * fbR + (pg - bestB[1]) * fbG + (pb - bestB[2]) * fbB;
+            unmixAlpha = Math.max(0, Math.min(1, dot / fbMag2));
+          }
+
+          const rawInside = rawData[idx] > 128 ? 1 : 0;
+          const spatialPrior = bv * 0.65 + rawInside * 0.35;
+          const colorScore = fgProb * 0.65 + unmixAlpha * 0.35;
+
+          // If contiguous flood reached this pixel and color clearly favors BG, suppress strongly
+          const floodPenalty = connBg[p] === 1 ? -0.24 : 0;
+          const combined = colorScore * 0.66 + spatialPrior * 0.34 + floodPenalty;
+
+          // Crisp S-curve transition (softer in hair regions, crisper on clothing/skin)
+          if (inSoftRegion[p]) {
+            alpha = Math.max(0, Math.min(1, (combined - 0.33) / 0.36));
+          } else {
+            alpha = Math.max(0, Math.min(1, (combined - 0.39) / 0.22));
+          }
+        } else {
+          alpha = connBg[p] === 1 ? Math.max(0, bv * 0.35) : bv;
+        }
+
+        alphaBuf[p] = alpha;
+      }
+    }
+
+    // Stage 5: Guided 3x3 smoothing in transition zone + speck/island removal
     const finalMaskCanvas = document.createElement('canvas');
     finalMaskCanvas.width = mw;
     finalMaskCanvas.height = mh;
@@ -317,46 +577,47 @@ export async function generateAiCutoutMask(file: File): Promise<{
     const outImg = fCtx.createImageData(mw, mh);
     const out = outImg.data;
 
-    for (let p = 0; p < mw * mh; p++) {
-      const idx = p * 4;
-      const bVal = bandData[idx] / 255; // 0 = outside, 1 = inside
-      let alpha = rawData[idx] / 255;
+    for (let y = 0; y < mh; y++) {
+      for (let x = 0; x < mw; x++) {
+        const p = y * mw + x;
+        let a = alphaBuf[p];
 
-      if (bVal <= 0.06) {
-        alpha = 0;
-      } else if (bVal >= 0.94) {
-        alpha = 1;
-      } else if (bgPalette.length > 0 && fgPalette.length > 0) {
-        const pr = photoData[idx];
-        const pg = photoData[idx + 1];
-        const pb = photoData[idx + 2];
-
-        let minBg = 999;
-        for (let k = 0; k < bgPalette.length; k++) {
-          const d = colorDist(pr, pg, pb, bgPalette[k][0], bgPalette[k][1], bgPalette[k][2]);
-          if (d < minBg) minBg = d;
+        if (x > 0 && x < mw - 1 && y > 0 && y < mh - 1) {
+          if (a > 0.02 && a < 0.98) {
+            // Smooth edge alpha with 3x3 cross kernel
+            const avg =
+              (alphaBuf[p] * 4 +
+                alphaBuf[p - 1] +
+                alphaBuf[p + 1] +
+                alphaBuf[p - mw] +
+                alphaBuf[p + mw]) /
+              8;
+            a = avg;
+          } else if (bValArr[p] < 0.35 && a > 0.2) {
+            // Suppress stray tiny specks outside subject contour
+            const nSum =
+              alphaBuf[p - 1] +
+              alphaBuf[p + 1] +
+              alphaBuf[p - mw] +
+              alphaBuf[p + mw];
+            if (nSum < 1.2) a = 0;
+          } else if (bValArr[p] > 0.82 && a < 0.8 && connBg[p] === 0) {
+            // Heal tiny 1px pinholes deep inside solid subject
+            const nSum =
+              alphaBuf[p - 1] +
+              alphaBuf[p + 1] +
+              alphaBuf[p - mw] +
+              alphaBuf[p + mw];
+            if (nSum > 3.2) a = 1;
+          }
         }
-        let minFg = 999;
-        for (let k = 0; k < fgPalette.length; k++) {
-          const d = colorDist(pr, pg, pb, fgPalette[k][0], fgPalette[k][1], fgPalette[k][2]);
-          if (d < minFg) minFg = d;
-        }
 
-        const total = minBg + minFg + 1e-4;
-        const fgProb = minBg / total; // closer to 1 means much closer to FG than BG
-        // Combine spatial polygon weight with color likelihood
-        const combined = fgProb * 0.62 + bVal * 0.38;
-        alpha = Math.max(0, Math.min(1, (combined - 0.36) / 0.28));
-      } else {
-        alpha = bVal;
+        const idx = p * 4;
+        out[idx] = 255;
+        out[idx + 1] = 255;
+        out[idx + 2] = 255;
+        out[idx + 3] = Math.round(Math.max(0, Math.min(1, a)) * 255);
       }
-
-      const aByte = Math.round(alpha * 255);
-      // Store as white-with-alpha AND grayscale RGB so Canvas destination-in works cleanly
-      out[idx] = 255;
-      out[idx + 1] = 255;
-      out[idx + 2] = 255;
-      out[idx + 3] = aByte;
     }
 
     fCtx.putImageData(outImg, 0, 0);
@@ -364,6 +625,95 @@ export async function generateAiCutoutMask(file: File): Promise<{
       maskCanvas: finalMaskCanvas,
       subjectLabel: payload.subjectLabel || 'subject',
     };
+  } finally {
+    URL.revokeObjectURL(srcUrl);
+  }
+}
+
+/**
+ * Contiguous color-aware Magic Eraser / Magic Restore click tool for 1-click pocket cleanup.
+ */
+export async function magicWandMaskEdit(
+  file: File,
+  maskCanvas: HTMLCanvasElement,
+  normX: number,
+  normY: number,
+  tolerance: number,
+  mode: 'erase' | 'restore'
+): Promise<void> {
+  const srcUrl = URL.createObjectURL(file);
+  try {
+    const img = await loadImageElement(srcUrl);
+    const mw = maskCanvas.width;
+    const mh = maskCanvas.height;
+
+    const photoCanvas = document.createElement('canvas');
+    photoCanvas.width = mw;
+    photoCanvas.height = mh;
+    const pCtx = photoCanvas.getContext('2d', { willReadFrequently: true });
+    const mCtx = maskCanvas.getContext('2d', { willReadFrequently: true });
+    if (!pCtx || !mCtx) return;
+
+    pCtx.drawImage(img, 0, 0, mw, mh);
+    const photo = pCtx.getImageData(0, 0, mw, mh).data;
+    const maskImg = mCtx.getImageData(0, 0, mw, mh);
+    const maskData = maskImg.data;
+
+    const sx = Math.max(0, Math.min(mw - 1, Math.round(normX * mw)));
+    const sy = Math.max(0, Math.min(mh - 1, Math.round(normY * mh)));
+    const sIdx = (sy * mw + sx) * 4;
+    const sr = photo[sIdx];
+    const sg = photo[sIdx + 1];
+    const sb = photo[sIdx + 2];
+
+    const tolDist = Math.max(8, tolerance) * 2.1;
+    const softDist = tolDist + 18;
+
+    const visited = new Uint8Array(mw * mh);
+    const queue = new Int32Array(mw * mh);
+    let head = 0;
+    let tail = 0;
+
+    const startP = sy * mw + sx;
+    visited[startP] = 1;
+    queue[tail++] = startP;
+
+    while (head < tail) {
+      const p = queue[head++];
+      const x = p % mw;
+      const y = (p - x) / mw;
+      const idx = p * 4;
+      const d = perceptualDist(photo[idx], photo[idx + 1], photo[idx + 2], sr, sg, sb);
+
+      if (d <= softDist) {
+        const strength =
+          d <= tolDist ? 1 : Math.max(0, Math.min(1, 1 - (d - tolDist) / (softDist - tolDist)));
+        if (mode === 'erase') {
+          maskData[idx + 3] = Math.min(maskData[idx + 3], Math.round(255 * (1 - strength)));
+        } else {
+          maskData[idx] = 255;
+          maskData[idx + 1] = 255;
+          maskData[idx + 2] = 255;
+          maskData[idx + 3] = Math.max(maskData[idx + 3], Math.round(255 * strength));
+        }
+
+        if (strength > 0.12) {
+          const enqueue = (nx: number, ny: number) => {
+            const np = ny * mw + nx;
+            if (!visited[np]) {
+              visited[np] = 1;
+              queue[tail++] = np;
+            }
+          };
+          if (x > 0) enqueue(x - 1, y);
+          if (x < mw - 1) enqueue(x + 1, y);
+          if (y > 0) enqueue(x, y - 1);
+          if (y < mh - 1) enqueue(x, y + 1);
+        }
+      }
+    }
+
+    mCtx.putImageData(maskImg, 0, 0);
   } finally {
     URL.revokeObjectURL(srcUrl);
   }
@@ -419,7 +769,7 @@ function applyFallbackFloodBackground(
     if (visited[p]) return;
     visited[p] = 1;
     const idx = p * 4;
-    const dist = colorDist(data[idx], data[idx + 1], data[idx + 2], bgR, bgG, bgB);
+    const dist = perceptualDist(data[idx], data[idx + 1], data[idx + 2], bgR, bgG, bgB);
     if (dist <= softDist) {
       const m =
         dist <= tolDist ? 1 : Math.max(0, Math.min(1, 1 - (dist - tolDist) / (softDist - tolDist)));
@@ -676,13 +1026,13 @@ export async function processImageFile(
       sharpen: opts.sharpen ?? 0,
     });
 
-    // Apply Cutout Alpha Mask (either Gemini AI + Brush refined mask, or fallback perimeter matte)
+    // Apply Cutout Alpha Mask + Photoshop Edge Color Decontamination (Anti-Halo)
     if (backdropMode !== 'original') {
       if (opts.cutoutMaskCanvas) {
         const feather = Math.max(0, opts.maskFeather ?? 1.5);
         const shrink = opts.maskShrink ?? 0;
+        const decontamStrength = Math.max(0, Math.min(1, (opts.decontaminate ?? 55) / 100));
 
-        // Apply optional mask feather / subtle edge shrink cleanly before masking
         const adjMask = document.createElement('canvas');
         adjMask.width = srcW;
         adjMask.height = srcH;
@@ -709,6 +1059,49 @@ export async function processImageFile(
           rCtx.globalCompositeOperation = 'destination-in';
           rCtx.drawImage(adjMask, 0, 0, srcW, srcH);
           rCtx.restore();
+
+          // Edge color decontamination removes white/wall color halo from semi-transparent edge pixels
+          if (decontamStrength > 0.02) {
+            const retouchCtxRead = retouchCanvas.getContext('2d', { willReadFrequently: true });
+            if (retouchCtxRead) {
+              const imgData = retouchCtxRead.getImageData(0, 0, srcW, srcH);
+              const px = imgData.data;
+              const copy = new Uint8ClampedArray(px);
+              for (let y = 2; y < srcH - 2; y++) {
+                for (let x = 2; x < srcW - 2; x++) {
+                  const idx = (y * srcW + x) * 4;
+                  const a = copy[idx + 3];
+                  if (a > 8 && a < 245) {
+                    let sumR = 0;
+                    let sumG = 0;
+                    let sumB = 0;
+                    let count = 0;
+                    for (let dy = -2; dy <= 2; dy++) {
+                      for (let dx = -2; dx <= 2; dx++) {
+                        const nIdx = ((y + dy) * srcW + (x + dx)) * 4;
+                        if (copy[nIdx + 3] >= 242) {
+                          sumR += copy[nIdx];
+                          sumG += copy[nIdx + 1];
+                          sumB += copy[nIdx + 2];
+                          count++;
+                        }
+                      }
+                    }
+                    if (count > 0) {
+                      const fgR = sumR / count;
+                      const fgG = sumG / count;
+                      const fgB = sumB / count;
+                      const w = (1 - a / 255) * decontamStrength * 0.92;
+                      px[idx] = Math.round(copy[idx] * (1 - w) + fgR * w);
+                      px[idx + 1] = Math.round(copy[idx + 1] * (1 - w) + fgG * w);
+                      px[idx + 2] = Math.round(copy[idx + 2] * (1 - w) + fgB * w);
+                    }
+                  }
+                }
+              }
+              retouchCtxRead.putImageData(imgData, 0, 0);
+            }
+          }
         }
       } else {
         applyFallbackFloodBackground(
