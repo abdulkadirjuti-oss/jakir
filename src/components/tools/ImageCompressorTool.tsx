@@ -570,12 +570,13 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
     from: '#60A5FA',
     to: '#1E3A8A',
   });
-  const [maskFeather, setMaskFeather] = useState<number>(1.5);
+  const [maskFeather, setMaskFeather] = useState<number>(0.5);
   const [maskShrink, setMaskShrink] = useState<number>(0);
   const [decontaminate, setDecontaminate] = useState<number>(60);
   const [magicTolerance, setMagicTolerance] = useState<number>(24);
   const [brushSize, setBrushSize] = useState<number>(28);
   const [aiBusy, setAiBusy] = useState<boolean>(false);
+  const [aiProgress, setAiProgress] = useState<number>(0);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiLabels, setAiLabels] = useState<Record<string, string>>({});
   const [maskVersion, setMaskVersion] = useState<number>(0);
@@ -1006,7 +1007,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
     setSharpen(0);
     setVignette(0);
     setBorderPx(0);
-    setMaskFeather(1.5);
+    setMaskFeather(0.5);
     setMaskShrink(0);
     setDecontaminate(60);
     setBackdropMode('original');
@@ -1033,20 +1034,23 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       sharpen: 0,
       vignette: 0,
       borderPx: 0,
-      maskFeather: 1.5,
+      maskFeather: 0.5,
       maskShrink: 0,
       decontaminate: 60,
       backdropMode: 'original',
     });
   };
 
-  // Gemini AI Background Cutout handler (Server-side /api/remove-bg)
+  // Gemini + ISNet Neural AI Background Cutout handler
   const handleRunAiCutout = async (desiredMode?: BackdropMode) => {
     if (!activeItem) return;
     setAiBusy(true);
+    setAiProgress(2);
     setAiError(null);
     try {
-      const { maskCanvas, subjectLabel } = await generateAiCutoutMask(activeItem.file);
+      const { maskCanvas, subjectLabel } = await generateAiCutoutMask(activeItem.file, (pct) => {
+        setAiProgress(pct);
+      });
       masksRef.current[activeItem.id] = maskCanvas;
       maskUndoRef.current[activeItem.id] = [];
       setAiLabels((prev) => ({ ...prev, [activeItem.id]: subjectLabel }));
@@ -1070,6 +1074,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       );
     } finally {
       setAiBusy(false);
+      setAiProgress(0);
     }
   };
 
@@ -2093,8 +2098,8 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                           <span>
                             {aiBusy
                               ? lang === 'bn'
-                                ? 'AI সাবজেক্ট শনাক্ত করছে...'
-                                : 'AI Detecting Subject...'
+                                ? `AI নিখুঁত কাটআউট করছে (${aiProgress}%)...`
+                                : `AI Cutout (${aiProgress}%)...`
                               : lang === 'bn'
                               ? 'রেন্ডার হচ্ছে...'
                               : 'Rendering...'}
@@ -2513,8 +2518,8 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                       <span>
                         {aiBusy
                           ? lang === 'bn'
-                            ? 'AI প্রসেস করছে...'
-                            : 'Analyzing Subject...'
+                            ? `AI প্রসেস করছে (${aiProgress}%)...`
+                            : `Processing Cutout (${aiProgress}%)...`
                           : activeMaskExists
                           ? lang === 'bn'
                             ? 'আবার AI কাটআউট করুন'

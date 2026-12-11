@@ -8,31 +8,6 @@ function clampCoord(val) {
   return Math.max(0, Math.min(1000, n));
 }
 
-function sanitizePolygons(rawPolys) {
-  if (!Array.isArray(rawPolys)) return [];
-  return rawPolys
-    .filter((poly) => Array.isArray(poly) && poly.length >= 3)
-    .map((poly) =>
-      poly.map((pt) => ({
-        x: clampCoord(pt?.x),
-        y: clampCoord(pt?.y),
-      }))
-    );
-}
-
-function sanitizeBoxes(rawBoxes) {
-  if (!Array.isArray(rawBoxes)) return [];
-  return rawBoxes
-    .filter((b) => b && typeof b === 'object')
-    .map((b) => ({
-      ymin: clampCoord(b.ymin),
-      xmin: clampCoord(b.xmin),
-      ymax: clampCoord(b.ymax),
-      xmax: clampCoord(b.xmax),
-    }))
-    .filter((b) => b.ymax > b.ymin && b.xmax > b.xmin);
-}
-
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
@@ -69,120 +44,88 @@ export default async function handler(req, res) {
       },
     });
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: {
-        parts: [
-          {
-            inlineData: {
-              mimeType,
-              data: imageBase64,
-            },
-          },
-          {
-            text:
-              'You are a precision Photoshop segmentation engine. Trace the EXACT silhouette of the main foreground subject(s) (person, portrait, clothing, hair, held objects, or main product) to separate it 100% cleanly from the background. ' +
-              'Return normalized 0..1000 integer coordinates (0=top/left, 1000=bottom/right).\n\n' +
-              'CRITICAL ACCURACY RULES:\n' +
-              '1. `contourPolygons`: Provide 1 or more high-density clockwise boundary polygons with **70 to 130 vertices**! Place extra vertices around complex curves: top of hair/curls, ears, jawline, neck, shirt collar, fingers, sleeves, and bottom edge touching frame border (if cropped at bottom/sides, trace along y=1000 or x=0/1000 cleanly).\n' +
-              '2. Never cut inside ears, hair tips, shoulders, or elbows, AND do not leave wide wall triangles outside the silhouette.\n' +
-              '3. `innerHoles`: Explicitly trace EVERY background pocket completely enclosed inside the subject (gap between bent arm and torso/waist, between neck/collar/long hair, between legs, inside handle/chair/glasses frames). Use 10 to 28 vertices per hole. Return [] if none.\n' +
-              '4. `softEdgeRegions`: Bounding boxes around wispy hair, flyaways, beard, fur, or semi-transparent edges needing extra fine feather matting.\n' +
-              '5. `backgroundType`: Classify background as "uniform", "gradient", "textured", or "complex".\n' +
-              '6. `backgroundColors` & `foregroundColors`: 4 to 8 representative hex swatches (#RRGGBB) sampled specifically near the boundary edge.',
-          },
-        ],
-      },
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            subjectLabel: { type: Type.STRING },
-            backgroundType: {
-              type: Type.STRING,
-              enum: ['uniform', 'gradient', 'textured', 'complex'],
-            },
-            boundingBox: {
-              type: Type.OBJECT,
-              properties: {
-                ymin: { type: Type.INTEGER },
-                xmin: { type: Type.INTEGER },
-                ymax: { type: Type.INTEGER },
-                xmax: { type: Type.INTEGER },
-              },
-              required: ['ymin', 'xmin', 'ymax', 'xmax'],
-            },
-            contourPolygons: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    x: { type: Type.INTEGER },
-                    y: { type: Type.INTEGER },
-                  },
-                  required: ['x', 'y'],
-                },
-              },
-            },
-            innerHoles: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    x: { type: Type.INTEGER },
-                    y: { type: Type.INTEGER },
-                  },
-                  required: ['x', 'y'],
-                },
-              },
-            },
-            softEdgeRegions: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  ymin: { type: Type.INTEGER },
-                  xmin: { type: Type.INTEGER },
-                  ymax: { type: Type.INTEGER },
-                  xmax: { type: Type.INTEGER },
-                },
-                required: ['ymin', 'xmin', 'ymax', 'xmax'],
-              },
-            },
-            backgroundColors: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-            foregroundColors: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-          },
-          required: ['subjectLabel', 'boundingBox', 'contourPolygons'],
+    const promptParts = [
+      {
+        inlineData: {
+          mimeType,
+          data: imageBase64,
         },
       },
-    });
+      {
+        text:
+          'Analyze the main foreground subject in this photo for studio background removal.\n' +
+          'Return JSON with:\n' +
+          '- subjectLabel: short description (e.g. "young man portrait", "woman", "product bottle")\n' +
+          '- isPortrait: true if the primary subject is a human portrait / person / passport headshot\n' +
+          '- backgroundType: "uniform" (solid studio wall), "gradient", "textured", or "complex"\n' +
+          '- boundingBox: normalized 0..1000 {ymin, xmin, ymax, xmax} enclosing the subject\n' +
+          '- backgroundColors: 2 to 5 dominant background hex colors (#RRGGBB)\n' +
+          '- foregroundColors: 2 to 5 dominant subject edge hex colors (#RRGGBB)',
+      },
+    ];
+
+    const genConfig = {
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          subjectLabel: { type: Type.STRING },
+          isPortrait: { type: Type.BOOLEAN },
+          backgroundType: {
+            type: Type.STRING,
+            enum: ['uniform', 'gradient', 'textured', 'complex'],
+          },
+          boundingBox: {
+            type: Type.OBJECT,
+            properties: {
+              ymin: { type: Type.INTEGER },
+              xmin: { type: Type.INTEGER },
+              ymax: { type: Type.INTEGER },
+              xmax: { type: Type.INTEGER },
+            },
+            required: ['ymin', 'xmin', 'ymax', 'xmax'],
+          },
+          backgroundColors: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+          foregroundColors: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+        },
+        required: ['subjectLabel', 'isPortrait', 'backgroundType', 'boundingBox'],
+      },
+    };
+
+    let response;
+    try {
+      response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: { parts: promptParts },
+        config: genConfig,
+      });
+    } catch (primaryErr) {
+      const msg = primaryErr instanceof Error ? primaryErr.message : '';
+      const status = typeof primaryErr?.status === 'number' ? primaryErr.status : 0;
+      if (status === 503 || status === 429 || /high demand|UNAVAILABLE|overloaded/i.test(msg)) {
+        response = await ai.models.generateContent({
+          model: 'gemini-3.5-flash-lite',
+          contents: { parts: promptParts },
+          config: genConfig,
+        });
+      } else {
+        throw primaryErr;
+      }
+    }
 
     const rawText = (response.text || '{}').trim();
     const parsed = JSON.parse(rawText);
-    const contourPolygons = sanitizePolygons(parsed.contourPolygons);
-    const innerHoles = sanitizePolygons(parsed.innerHoles);
-    const softEdgeRegions = sanitizeBoxes(parsed.softEdgeRegions);
-
-    if (contourPolygons.length === 0) {
-      return res.status(422).json({
-        error: 'Could not detect a clear foreground subject contour in this photo.',
-      });
-    }
 
     return res.status(200).json({
       subjectLabel: parsed.subjectLabel || 'subject',
+      isPortrait: Boolean(parsed.isPortrait),
       backgroundType: parsed.backgroundType || 'complex',
       boundingBox: parsed.boundingBox
         ? {
@@ -192,9 +135,6 @@ export default async function handler(req, res) {
             xmax: clampCoord(parsed.boundingBox.xmax),
           }
         : { ymin: 0, xmin: 0, ymax: 1000, xmax: 1000 },
-      contourPolygons,
-      innerHoles,
-      softEdgeRegions,
       backgroundColors: Array.isArray(parsed.backgroundColors) ? parsed.backgroundColors : [],
       foregroundColors: Array.isArray(parsed.foregroundColors) ? parsed.foregroundColors : [],
     });
