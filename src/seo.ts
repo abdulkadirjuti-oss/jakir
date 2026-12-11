@@ -11,104 +11,104 @@ export interface ToolSeoEntry {
 
 export const TOOL_SEO: Record<ActiveToolId, ToolSeoEntry> = {
   image: {
-    titleEn: 'Photo Compressor & Passport Size Resizer | KitFlow',
-    titleBn: 'ছবি সাইজ ও পাসপোর্ট ফটো কম্প্রেসর (KB) | KitFlow',
+    titleEn: 'Pro Photo Editor, Passport Studio & A4 Direct Print | KitFlow',
+    titleBn: 'প্রো ফটো এডিটর, পাসপোর্ট সাইজ ও A4 সরাসরি প্রিন্ট স্টুডিও | KitFlow',
     descriptionEn:
-      'Compress JPG, PNG, and WebP photos to exact KB targets, resize 300x300 or passport dimensions, rotate, and apply filters privately in your browser.',
+      'Retouch portraits, apply studio color looks, replace backdrops, crop exact passport sizes, and arrange photos on A4 sheets for direct print or PDF.',
     descriptionBn:
-      'চাকরি বা পাসপোর্টের জন্য নির্দিষ্ট KB সাইজে ছবি কম্প্রেস করুন, 300x300 বা 413x531 মাপ ঠিক করুন এবং JPG/PNG/WebP রূপান্তর করুন সম্পূর্ণ ফ্রিতে।',
+      'ছবি সুন্দর ও কালারিং করুন, পাসপোর্ট ব্যাকগ্রাউন্ড বদলান, সঠিক মাপে ক্রপ করুন এবং A4 পেজে সাজিয়ে সরাসরি প্রিন্ট বা PDF সেভ করুন।',
     keywords:
-      'photo compressor kb, passport photo resizer, 300x300 photo resize, 300x80 signature resize, jpg png webp converter, KitFlow',
+      'photo editor passport studio, portrait retouch skin smooth, change photo background blue white, a4 passport print sheet, direct print passport photo, KitFlow',
   },
   video: {
-    titleEn: 'Video Frame Capture & WAV Audio Extractor | KitFlow',
-    titleBn: 'ভিডিও থেকে ছবি ও WAV অডিও এক্সট্র্যাক্টর | KitFlow',
+    titleEn: 'Video Frame Burst, Waveform & WAV Mastering | KitFlow',
+    titleBn: 'ভিডিও ফ্রেম ক্যাপচার, ওয়েভফর্ম ও WAV অডিও স্টুডিও | KitFlow',
     descriptionEn:
-      'Capture crisp 0.1s HD video frames and extract or trim clean WAV audio directly from local MP4 and WebM videos without uploading.',
+      'Step frame-by-frame (±1f), capture 4-frame bursts, inspect live audio waveforms, and extract trimmed/mastered WAV audio locally.',
     descriptionBn:
-      'যেকোনো ভিডিও থেকে ০.১ সেকেন্ডের নির্ভুল HD ছবি ক্যাপচার করুন এবং সরাসরি ব্রাউজার থেকেই WAV অডিও আলাদা করে সেভ করুন।',
+      '১ ফ্রেম নিখুঁত স্টেপিং, ৪-ফ্রেম বাস্ট ক্যাপচার, লাইভ অডিও ওয়েভফর্ম দেখে WAV অডিও ট্রিম ও মাস্টারিং করুন।',
     keywords:
-      'video frame capture, extract audio from video, mp4 to wav online, video snapshot tool, KitFlow',
+      'video frame capture, 4-frame burst snapshot, audio waveform extractor, mp4 to wav mastering, KitFlow',
   },
   'yt-thumb': {
-    titleEn: 'YouTube HD Thumbnail Downloader (JPG/PNG) | KitFlow',
-    titleBn: 'YouTube HD থাম্বনেইল ডাউনলোডার | KitFlow',
+    titleEn: 'YouTube HD Thumbnail Downloader & Focal Crop | KitFlow',
+    titleBn: 'YouTube HD থাম্বনেইল ও অটো-রেশিও ক্রপ ডাউনলোডার | KitFlow',
     descriptionEn:
-      'Download YouTube and Shorts thumbnails in 4 HD resolutions and convert them cleanly to JPG, PNG, or WebP in one click.',
+      'Download YouTube and Shorts thumbnails with auto aspect-ratio matching, focal crop anchor, vibrant boost, and player overlay preview.',
     descriptionBn:
-      'যেকোনো YouTube ভিডিও বা Shorts লিংক থেকে ৪টি HD রেজোলিউশনে থাম্বনেইল ছবি JPG, PNG বা WebP ফরম্যাটে ডাউনলোড করুন।',
+      'YouTube ভিডিও ও Shorts লিংক থেকে আসল রেশিও অনুযায়ী HD থাম্বনেইল ক্রপ, কালার বুস্ট ও JPG/PNG/WebP ডাউনলোড করুন।',
     keywords:
-      'youtube thumbnail downloader, yt hd cover saver, youtube shorts thumbnail download, KitFlow',
+      'youtube thumbnail downloader, yt hd cover saver, youtube shorts thumbnail ratio crop, KitFlow',
   },
   pdf: {
-    titleEn: 'PDF Studio: Merge, Split, Image to PDF | KitFlow',
-    titleBn: 'PDF স্টুডিও: মার্জ, স্প্লিট ও ছবি থেকে PDF | KitFlow',
+    titleEn: 'PDF Studio: Image to PDF, Merge, Split & Organize | KitFlow',
+    titleBn: 'PDF স্টুডিও: ছবি থেকে PDF, মার্জ, স্প্লিট ও পেজ অর্গানাইজার | KitFlow',
     descriptionEn:
-      'Convert JPG/PNG images to A4 PDF, merge multiple PDFs, extract page ranges, rotate pages, and add custom watermarks 100% locally.',
+      'Convert images to A4 or US Letter PDF, merge PDFs, extract page ranges, reorder or delete pages, rotate, and apply tiled watermarks locally.',
     descriptionBn:
-      'একাধিক ছবি থেকে A4 PDF বানান, PDF মার্জ বা আলাদা (Split) করুন, পেজ রোটেট ও ওয়াটারমার্ক যুক্ত করুন কোনো ফাইল আপলোড ছাড়াই।',
+      'ছবি থেকে A4/Letter PDF বানান, PDF মার্জ বা স্প্লিট করুন, পেজ সাজান বা মুছুন এবং কাস্টম টাইলড ওয়াটারমার্ক যুক্ত করুন।',
     keywords:
-      'image to pdf, merge pdf free, split pdf pages, rotate pdf, watermark pdf online, KitFlow',
+      'image to pdf, merge pdf free, organize pdf pages, split pdf, rotate pdf, watermark pdf online, KitFlow',
   },
   invoice: {
-    titleEn: 'Free A4 Invoice & Cash Memo Maker PDF | KitFlow',
-    titleBn: 'ফ্রি A4 ইনভয়েস ও ক্যাশ মেমো মেকার PDF | KitFlow',
+    titleEn: 'Live A4 Invoice & Cash Memo Maker with Logo PDF | KitFlow',
+    titleBn: 'লোগো ও লাইভ প্রিভিউসহ ফ্রি A4 ইনভয়েস ও ক্যাশ মেমো PDF | KitFlow',
     descriptionEn:
-      'Create clean A4 PDF or PNG invoices and cash memos with tax, discount, PAID stamp, and saved business details—no signup required.',
+      'Design printable A4 PDF invoices and cash memos with live preview, custom shop logo, brand accent colors, tax, discount, and PAID stamp.',
     descriptionBn:
-      'দোকান বা ফ্রিল্যান্সিং কাজের জন্য ট্যাক্স, ডিসকাউন্ট ও PAID স্ট্যাম্পসহ প্রফেশনাল A4 PDF এবং PNG ইনভয়েস বা ক্যাশ মেমো তৈরি করুন।',
+      'লাইভ A4 প্রিভিউ, নিজস্ব শপ লোগো, ব্র্যান্ড রঙ ও PAID স্ট্যাম্পসহ দোকান বা ফ্রিল্যান্সিং কাজের জন্য PDF ইনভয়েস ও ক্যাশ মেমো বানান।',
     keywords:
-      'free invoice generator pdf, cash memo maker, receipt generator a4, bdt invoice maker, KitFlow',
+      'free invoice generator pdf, cash memo maker with logo, live preview receipt a4, bdt invoice maker, KitFlow',
   },
   qr: {
-    titleEn: 'QR Code Studio: Wi-Fi, WhatsApp & vCard | KitFlow',
-    titleBn: 'QR কোড জেনারেটর: Wi-Fi, WhatsApp ও লিংক | KitFlow',
+    titleEn: 'Pro QR Studio: Templates, Logo, SVG & Sticker Sheet | KitFlow',
+    titleBn: 'প্রো QR কোড স্টুডিও: টেমপ্লেট, লোগো ও ৬-আপ স্টিকার শিট | KitFlow',
     descriptionEn:
-      'Generate custom captioned QR codes for links, Wi-Fi login, WhatsApp chat, and vCard contacts and download crisp PNG or SVG files.',
+      'Create custom designer QR codes with preset templates, custom dots, brand logos, Vector SVG, and 6-up printable A4 sticker sheets.',
     descriptionBn:
-      'ওয়েবসাইট লিংক, Wi-Fi পাসওয়ার্ড, WhatsApp ও vCard কন্টাক্টের জন্য ক্যাপশনসহ হাই-কোয়ালিটি PNG/SVG QR কোড তৈরি করুন।',
+      'দোকান, Wi-Fi ও WhatsApp-এর জন্য ডিজাইনার টেমপ্লেট, লোগো, ভেক্টর SVG ও ৬-আপ প্রিন্টযোগ্য QR স্টিকার শিট তৈরি করুন।',
     keywords:
-      'qr code generator, wifi qr code maker, whatsapp qr generator, vcard qr svg png, KitFlow',
+      'qr code generator templates, wifi qr code maker, qr sticker sheet print, vcard qr svg png, KitFlow',
   },
   'age-calculator': {
-    titleEn: 'Chronological Age, Job Limit & Milestone Calculator | KitFlow',
-    titleBn: 'প্রফেশনাল বয়স ক্যালকুলেটর (চাকরি ও জন্মদিন) | KitFlow',
+    titleEn: 'Pro Age Calculator: Job Limit, Zodiac & PNG Card | KitFlow',
+    titleBn: 'প্রফেশনাল বয়স ক্যালকুলেটর: সরকারি/BCS সীমা, রাশি ও কার্ড | KitFlow',
     descriptionEn:
-      'Calculate exact age in years, months, days, and live seconds, verify govt job age limits, track life milestones, and compare two ages.',
+      'Calculate exact chronological age, live seconds, govt/BCS job eligibility, zodiac sign, leap days lived, and download a PNG summary card.',
     descriptionBn:
-      'বছর, মাস, দিন ও সেকেন্ড পর্যন্ত নিখুঁত বয়স হিসাব করুন, সরকারি/BCS চাকরির বয়সসীমা যাচাই ও পরবর্তী জন্মদিন দেখুন।',
+      'নিখুঁত বয়স, সরকারি ও BCS চাকরির বয়সসীমা যাচাই, রাশি, অধিবর্ষ হিসাব এবং দুই জনের বয়সের তুলনাসহ PNG কার্ড ডাউনলোড করুন।',
     keywords:
-      'age calculator, chronological age, job age limit calculator, bcs age check, birthday countdown, age difference, KitFlow',
+      'age calculator, chronological age, job age limit calculator, bcs age check, zodiac leap days, KitFlow',
   },
   calculators: {
-    titleEn: 'Loan EMI, BMI/BMR & VAT Discount Calculator | KitFlow',
-    titleBn: 'লোন EMI, BMI/স্বাস্থ্য ও ছাড় ক্যালকুলেটর | KitFlow',
+    titleEn: 'Loan EMI + Prepay, DPS/FDR, BMI & Margin Suite | KitFlow',
+    titleBn: 'লোন EMI, DPS/FDR সেভিংস, BMI ও প্রফিট মার্জিন ক্যালকুলেটর | KitFlow',
     descriptionEn:
-      'Calculate monthly loan EMI amortization, BMI/BMR health metrics, and VAT or percentage discounts instantly in your browser.',
+      'Simulate loan EMI with extra prepayments and CSV export, forecast DPS/FDR compound savings, check BMI calorie goals, and calculate profit margins.',
     descriptionBn:
-      'ব্যাংকের মাসিক কিস্তি (EMI), BMI/ক্যালরি এবং ভ্যাট বা ডিসকাউন্ট হিসাব করুন মুহূর্তেই।',
+      'অতিরিক্ত কিস্তি (Prepay) ও CSV সহ লোন EMI, ব্যাংক DPS/FDR মুনাফা, BMI ক্যালরি লক্ষ্য এবং ব্যবসার প্রফিট মার্জিন হিসাব করুন।',
     keywords:
-      'emi loan calculator, bmi bmr calculator, vat discount calculator, amortization schedule, KitFlow',
+      'emi prepay calculator csv, dps fdr compound calculator, bmi calorie goal, profit margin markup vat, KitFlow',
   },
   text: {
-    titleEn: 'Word Counter, Find & Replace & Text Cleaner | KitFlow',
-    titleBn: 'ওয়ার্ড কাউন্টার, Find & Replace ও টেক্সট স্টুডিও | KitFlow',
+    titleEn: 'Word Counter, Text Diff, Keywords & Extractors | KitFlow',
+    titleBn: 'ওয়ার্ড কাউন্টার, টেক্সট Diff তুলনা ও কিওয়ার্ড স্টুডিও | KitFlow',
     descriptionEn:
-      'Count words, characters, and reading time, run Find & Replace, clean duplicate lines, convert letter case, and generate URL slugs.',
+      'Analyze word counts and keyword density, compare drafts side-by-side with Text Diff, undo transforms, and extract emails or URLs cleanly.',
     descriptionBn:
-      'লেখার শব্দ ও অক্ষর গণনা করুন, Find & Replace চালান, ডুপ্লিকেট লাইন মুছুন এবং URL slug বা কেস পরিবর্তন করুন।',
+      'শব্দ ও কিওয়ার্ড বিশ্লেষণ, দুটি লেখার Text Diff তুলনা, Undo হিস্ট্রি এবং ইমেইল বা লিংক আলাদা করুন নিমিষেই।',
     keywords:
-      'word counter online, character count, find and replace text, slugify generator, text formatter, KitFlow',
+      'word counter online, text diff compare, keyword density, extract emails urls, text cleaner, KitFlow',
   },
   password: {
-    titleEn: 'Strong Password, Passphrase & PIN Generator | KitFlow',
-    titleBn: 'শক্তিশালী পাসওয়ার্ড, ফ্রেজ ও PIN জেনারেটর | KitFlow',
+    titleEn: 'Password, Passphrase, UUID v4 & Strength Audit | KitFlow',
+    titleBn: 'পাসওয়ার্ড, ফ্রেজ, UUID v4/চাবি ও স্ট্রেংথ অডিট | KitFlow',
     descriptionEn:
-      'Generate cryptographically random passwords, memorable passphrases, and secure numeric PINs with instant crack-time strength estimation.',
+      'Generate CSPRNG passwords, memorable passphrases, PINs, RFC 4122 UUID v4 / 256-bit API keys, and audit password strength offline.',
     descriptionBn:
-      'সুরক্ষিত ক্রিপ্টোগ্রাফিক পাসওয়ার্ড, মনে রাখার মতো পাসফ্রেজ এবং র‍্যান্ডম PIN তৈরি করুন শক্তিমত্তার হিসাবসহ।',
+      'নিরাপদ পাসওয়ার্ড, পাসফ্রেজ, PIN এবং RFC 4122 UUID v4 ও ২৫৬-বিট কী তৈরি করুন অফলাইন স্ট্রেংথ অডিটসহ।',
     keywords:
-      'strong password generator, passphrase generator, random pin generator, crypto password tool, KitFlow',
+      'strong password generator, passphrase generator, uuid v4 hex key generator, password strength checker, KitFlow',
   },
 };
 

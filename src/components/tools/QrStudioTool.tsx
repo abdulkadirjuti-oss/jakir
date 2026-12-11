@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Printer,
   RotateCcw,
   Upload,
   X,
@@ -350,6 +351,91 @@ export const QrStudioTool: React.FC<QrStudioToolProps> = ({ lang, onRequestDownl
     }
   };
 
+  const handleDownloadStickerSheet = async () => {
+    if (!previewPngUrl) return;
+    const img = new Image();
+    img.src = previewPngUrl;
+    await new Promise<void>((resolve) => {
+      img.onload = () => resolve();
+    });
+    const W = 2480;
+    const H = 3508;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, W, H);
+    const cols = 2;
+    const rows = 3;
+    const padX = 160;
+    const padY = 180;
+    const gap = 110;
+    const cellW = Math.floor((W - padX * 2 - gap) / cols);
+    const cellH = Math.floor((H - padY * 2 - gap * 2) / rows);
+    const ratio = img.naturalWidth / Math.max(1, img.naturalHeight);
+    let dw = cellW;
+    let dh = Math.round(dw / ratio);
+    if (dh > cellH) {
+      dh = cellH;
+      dw = Math.round(dh * ratio);
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const cx = padX + c * (cellW + gap) + Math.floor((cellW - dw) / 2);
+        const cy = padY + r * (cellH + gap) + Math.floor((cellH - dh) / 2);
+        ctx.drawImage(img, cx, cy, dw, dh);
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx - 8, cy - 8, dw + 16, dh + 16);
+      }
+    }
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), 'image/png')
+    );
+    if (blob) {
+      onRequestDownload(
+        blob,
+        `kitflow-qr-6up-sheet-${templateId}.png`,
+        'QR 6-Up Printable A4 Sticker Sheet (PNG)'
+      );
+    }
+  };
+
+  const applyUseCasePreset = (preset: 'shop' | 'wifi' | 'menu' | 'whatsapp') => {
+    if (preset === 'shop') {
+      setMode('url');
+      setUrlText('https://kitflow.app');
+      applyTemplate(QR_TEMPLATES[1]);
+      setHeaderText(lang === 'bn' ? 'দোকান / পেমেন্ট' : 'PAY & VISIT');
+      setCaptionText(lang === 'bn' ? 'স্ক্যান করে পেমেন্ট করুন' : 'SCAN TO PAY');
+      setCenterBadge('store');
+    } else if (preset === 'wifi') {
+      setMode('wifi');
+      setWifiSsid('Guest_WiFi');
+      applyTemplate(QR_TEMPLATES[2]);
+      setHeaderText(lang === 'bn' ? 'ফ্রি WI-FI' : 'FREE WI-FI');
+      setCaptionText(lang === 'bn' ? 'কানেক্ট করতে স্ক্যান করুন' : 'SCAN TO JOIN');
+      setCenterBadge('wifi');
+    } else if (preset === 'menu') {
+      setMode('url');
+      setUrlText('https://menu.example.com');
+      applyTemplate(QR_TEMPLATES[3]);
+      setHeaderText(lang === 'bn' ? 'ডিজিটাল মেনু' : 'TABLE MENU');
+      setCaptionText(lang === 'bn' ? 'মেনু দেখতে স্ক্যান করুন' : 'VIEW MENU');
+      setCenterBadge('scan');
+    } else {
+      setMode('whatsapp');
+      setWaPhone('8801700000000');
+      setWaMessage('Hi! I want to place an order.');
+      applyTemplate(QR_TEMPLATES[4]);
+      setHeaderText('WHATSAPP');
+      setCaptionText(lang === 'bn' ? 'মেসেজ পাঠান' : 'CHAT WITH US');
+      setCenterBadge('whatsapp');
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Tool Header & Payload Tabs */}
@@ -394,6 +480,30 @@ export const QrStudioTool: React.FC<QrStudioToolProps> = ({ lang, onRequestDownl
             ))}
           </div>
         </div>
+      </div>
+
+      {/* Quick Use-Case Starter Presets */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+          {lang === 'bn' ? '১-ক্লিক সেটআপ:' : 'Quick Starters:'}
+        </span>
+        {(
+          [
+            { id: 'shop', label: lang === 'bn' ? 'দোকান / স্টোর' : 'Shop Standee' },
+            { id: 'wifi', label: lang === 'bn' ? 'অফিস/ক্যাফে Wi-Fi' : 'Wi-Fi Guest Sign' },
+            { id: 'menu', label: lang === 'bn' ? 'রেস্তোরাঁ মেনু' : 'Table Menu' },
+            { id: 'whatsapp', label: lang === 'bn' ? 'WhatsApp অর্ডার' : 'WhatsApp Order' },
+          ] as const
+        ).map((q) => (
+          <button
+            key={q.id}
+            type="button"
+            onClick={() => applyUseCasePreset(q.id)}
+            className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300"
+          >
+            {q.label}
+          </button>
+        ))}
       </div>
 
       {/* Professional Design Templates Strip */}
@@ -1031,23 +1141,34 @@ export const QrStudioTool: React.FC<QrStudioToolProps> = ({ lang, onRequestDownl
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={handleCopyPng}
-            className="mt-2 inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            {copiedPng ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-emerald-600" />
-                <span>{lang === 'bn' ? 'ক্লিপবোর্ডে কপি হয়েছে' : 'Copied PNG to Clipboard'}</span>
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" />
-                <span>{lang === 'bn' ? 'ছবি কপি করুন (Clipboard)' : 'Copy PNG Image'}</span>
-              </>
-            )}
-          </button>
+          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={handleCopyPng}
+              className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              {copiedPng ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>{lang === 'bn' ? 'ক্লিপবোর্ডে কপি হয়েছে' : 'Copied PNG'}</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  <span>{lang === 'bn' ? 'ছবি কপি করুন' : 'Copy PNG'}</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadStickerSheet}
+              className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              <span>{lang === 'bn' ? '৬-আপ স্টিকার শিট' : '6-Up Sticker Sheet'}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

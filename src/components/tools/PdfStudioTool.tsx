@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { PDFDocument, degrees } from 'pdf-lib';
+import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 import {
   ArrowDown,
   ArrowUp,
@@ -19,7 +19,7 @@ interface PdfStudioToolProps {
   onRequestDownload: (blob: Blob, filename: string, label: string) => void;
 }
 
-type PdfMode = 'img2pdf' | 'merge' | 'split' | 'rotate' | 'watermark';
+type PdfMode = 'img2pdf' | 'merge' | 'split' | 'organize' | 'rotate' | 'watermark';
 
 interface ReadyPdfOutput {
   url: string;
@@ -29,19 +29,33 @@ interface ReadyPdfOutput {
   sizeText: string;
 }
 
+interface ImageEntry {
+  file: File;
+  thumbUrl: string;
+}
+
 export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDownload }) => {
   const [mode, setMode] = useState<PdfMode>('img2pdf');
   const [files, setFiles] = useState<File[]>([]);
-  const [pageSize, setPageSize] = useState<'a4' | 'a4-land' | 'fit'>('a4');
+  const [imgEntries, setImgEntries] = useState<ImageEntry[]>([]);
+
+  const [pageSize, setPageSize] = useState<'a4' | 'a4-land' | 'letter' | 'fit'>('a4');
+  const [imgFit, setImgFit] = useState<'contain' | 'cover'>('contain');
   const [marginPt, setMarginPt] = useState<number>(24);
+  const [imgQuality, setImgQuality] = useState<number>(88);
+  const [addPageNumbers, setAddPageNumbers] = useState<boolean>(false);
+
   const [splitTotalPages, setSplitTotalPages] = useState<number>(0);
   const [pageRange, setPageRange] = useState<string>('1');
+  const [pageOrder, setPageOrder] = useState<number[]>([]);
   const [rotateDeg, setRotateDeg] = useState<90 | 180 | 270>(90);
 
   // Watermark state
   const [wmText, setWmText] = useState<string>('CONFIDENTIAL');
   const [wmOpacity, setWmOpacity] = useState<number>(22);
   const [wmSize, setWmSize] = useState<number>(48);
+  const [wmColor, setWmColor] = useState<'blue' | 'red' | 'slate' | 'emerald'>('blue');
+  const [wmTiled, setWmTiled] = useState<boolean>(false);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +67,12 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
     };
   }, [readyPdf]);
 
+  useEffect(() => {
+    return () => {
+      imgEntries.forEach((e) => URL.revokeObjectURL(e.thumbUrl));
+    };
+  }, []);
+
   const clearReadyPdf = () => {
     setReadyPdf((prev) => {
       if (prev?.url) URL.revokeObjectURL(prev.url);
@@ -61,7 +81,6 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
   };
 
   const emitPdfReady = (bytes: Uint8Array, filename: string, label: string) => {
-    // Copy exact byte slice into a standalone Uint8Array so Blob never reads shared buffer padding
     const safeBytes = new Uint8Array(bytes);
     const blob = new Blob([safeBytes], { type: 'application/pdf' });
     const url = URL.createObjectURL(blob);
@@ -79,9 +98,12 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
   };
 
   const switchMode = (next: PdfMode) => {
+    imgEntries.forEach((e) => URL.revokeObjectURL(e.thumbUrl));
+    setImgEntries([]);
     setMode(next);
     setFiles([]);
     setSplitTotalPages(0);
+    setPageOrder([]);
     setError(null);
     clearReadyPdf();
   };
@@ -106,6 +128,11 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
         );
         return;
       }
+      const addedEntries = imgs.map((file) => ({
+        file,
+        thumbUrl: URL.createObjectURL(file),
+      }));
+      setImgEntries((prev) => [...prev, ...addedEntries].slice(0, 30));
       setFiles((prev) => [...prev, ...imgs].slice(0, 30));
     } else if (mode === 'merge') {
       const pdfs = incoming.filter(
@@ -124,6 +151,7 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
         setFiles([pdfFile]);
         setSplitTotalPages(total);
         setPageRange(total > 1 ? `1-${Math.min(2, total)}` : '1');
+        setPageOrder(Array.from({ length: total }, (_, i) => i + 1));
       } catch {
         setError(
           lang === 'bn'
@@ -136,14 +164,23 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
 
   const moveFile = (index: number, dir: -1 | 1) => {
     const nextIdx = index + dir;
-    if (nextIdx < 0 || nextIdx >= files.length) return;
-    const copy = [...files];
-    const [removed] = copy.splice(index, 1);
-    copy.splice(nextIdx, 0, removed);
-    setFiles(copy);
+    if (mode === 'img2pdf') {
+      if (nextIdx < 0 || nextIdx >= imgEntries.length) return;
+      const copy = [...imgEntries];
+      const [removed] = copy.splice(index, 1);
+      copy.splice(nextIdx, 0, removed);
+      setImgEntries(copy);
+      setFiles(copy.map((c) => c.file));
+    } else {
+      if (nextIdx < 0 || nextIdx >= files.length) return;
+      const copy = [...files];
+      const [removed] = copy.splice(index, 1);
+      copy.splice(nextIdx, 0, removed);
+      setFiles(copy);
+    }
   };
 
-  const convertToJpgBytes = async (file: File): Promise<ArrayBuffer> => {
+  const convertToJpgBytes = async (file: File, jpegQualityPct: number): Promise<ArrayBuffer> => {
     const url = URL.createObjectURL(file);
     try {
       const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -156,8 +193,7 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
       const h = img.naturalHeight || img.height;
       if (w === 0 || h === 0) throw new Error(`Invalid dimensions for "${file.name}"`);
 
-      // Cap ultra-huge camera scans at 3200px so browser memory stays fast & reliable
-      const maxDim = 3200;
+      const maxDim = jpegQualityPct < 75 ? 2000 : 3000;
       const scale = Math.min(1, maxDim / Math.max(w, h));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(w * scale));
@@ -172,7 +208,7 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
         canvas.toBlob(
           (b) => (b ? resolve(b) : reject(new Error('Image encode failed'))),
           'image/jpeg',
-          0.92
+          Math.max(0.35, Math.min(0.96, jpegQualityPct / 100))
         )
       );
       return await blob.arrayBuffer();
@@ -181,13 +217,32 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
     }
   };
 
+  const stampPageNumbers = async (pdfDoc: PDFDocument) => {
+    const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    const pages = pdfDoc.getPages();
+    const total = pages.length;
+    pages.forEach((p, idx) => {
+      const { width } = p.getSize();
+      const label = `${idx + 1} / ${total}`;
+      const textWidth = font.widthOfTextAtSize(label, 9);
+      p.drawText(label, {
+        x: (width - textWidth) / 2,
+        y: 12,
+        size: 9,
+        font,
+        color: rgb(0.4, 0.45, 0.52),
+      });
+    });
+  };
+
   const handleImgToPdf = async () => {
-    if (files.length === 0) return;
+    const sourceList = imgEntries.length > 0 ? imgEntries.map((e) => e.file) : files;
+    if (sourceList.length === 0) return;
     setBusy(true);
     setError(null);
     try {
       const pdfDoc = await PDFDocument.create();
-      for (const file of files) {
+      for (const file of sourceList) {
         let embedded;
         const lowerName = file.name.toLowerCase();
         const isPng = file.type === 'image/png' || lowerName.endsWith('.png');
@@ -197,17 +252,18 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
           lowerName.endsWith('.jpg') ||
           lowerName.endsWith('.jpeg');
 
-        // Try native embed first, then automatically fall back to clean Canvas JPEG normalization
         try {
-          if (isPng) {
+          if (imgQuality < 92) {
+            embedded = await pdfDoc.embedJpg(await convertToJpgBytes(file, imgQuality));
+          } else if (isPng) {
             embedded = await pdfDoc.embedPng(await file.arrayBuffer());
           } else if (isJpg) {
             embedded = await pdfDoc.embedJpg(await file.arrayBuffer());
           } else {
-            embedded = await pdfDoc.embedJpg(await convertToJpgBytes(file));
+            embedded = await pdfDoc.embedJpg(await convertToJpgBytes(file, imgQuality));
           }
         } catch {
-          embedded = await pdfDoc.embedJpg(await convertToJpgBytes(file));
+          embedded = await pdfDoc.embedJpg(await convertToJpgBytes(file, imgQuality));
         }
 
         if (pageSize === 'fit') {
@@ -219,12 +275,17 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
             height: embedded.height,
           });
         } else {
-          const pageW = pageSize === 'a4-land' ? 841.89 : 595.28;
-          const pageH = pageSize === 'a4-land' ? 595.28 : 841.89;
+          const pageW =
+            pageSize === 'a4-land' ? 841.89 : pageSize === 'letter' ? 612 : 595.28;
+          const pageH =
+            pageSize === 'a4-land' ? 595.28 : pageSize === 'letter' ? 792 : 841.89;
           const page = pdfDoc.addPage([pageW, pageH]);
           const maxW = pageW - marginPt * 2;
           const maxH = pageH - marginPt * 2;
-          const scale = Math.min(maxW / embedded.width, maxH / embedded.height);
+          const scale =
+            imgFit === 'cover'
+              ? Math.max(maxW / embedded.width, maxH / embedded.height)
+              : Math.min(maxW / embedded.width, maxH / embedded.height);
           const drawW = embedded.width * scale;
           const drawH = embedded.height * scale;
           page.drawImage(embedded, {
@@ -236,11 +297,12 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
         }
       }
 
+      if (addPageNumbers) await stampPageNumbers(pdfDoc);
       const bytes = await pdfDoc.save();
       emitPdfReady(
         bytes,
         'KitFlow-images.pdf',
-        `PDF Document (${files.length} ${files.length === 1 ? 'page' : 'pages'})`
+        `PDF Document (${sourceList.length} ${sourceList.length === 1 ? 'page' : 'pages'})`
       );
     } catch (err) {
       setError(
@@ -275,6 +337,7 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
         const pages = await merged.copyPages(srcDoc, srcDoc.getPageIndices());
         pages.forEach((p) => merged.addPage(p));
       }
+      if (addPageNumbers) await stampPageNumbers(merged);
       const bytes = await merged.save();
       emitPdfReady(bytes, 'KitFlow-merged.pdf', `Merged PDF (${files.length} files)`);
     } catch {
@@ -339,6 +402,34 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
     }
   };
 
+  const handleOrganizePdf = async () => {
+    if (files.length === 0 || pageOrder.length === 0) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const srcDoc = await PDFDocument.load(await files[0].arrayBuffer(), {
+        ignoreEncryption: true,
+      });
+      const outDoc = await PDFDocument.create();
+      const indices = pageOrder.map((p) => p - 1);
+      const copied = await outDoc.copyPages(srcDoc, indices);
+      copied.forEach((p) => outDoc.addPage(p));
+      if (addPageNumbers) await stampPageNumbers(outDoc);
+      const bytes = await outDoc.save();
+      emitPdfReady(
+        bytes,
+        'KitFlow-organized.pdf',
+        `Organized PDF (${indices.length} pages)`
+      );
+    } catch {
+      setError(
+        lang === 'bn' ? 'পেজগুলো সাজিয়ে PDF তৈরি করা যায়নি।' : 'Could not organize PDF pages.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleRotatePdf = async () => {
     if (files.length === 0) return;
     setBusy(true);
@@ -367,13 +458,22 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
     setBusy(true);
     setError(null);
     try {
+      const colorRgb =
+        wmColor === 'red'
+          ? '185, 28, 28'
+          : wmColor === 'slate'
+            ? '51, 65, 85'
+            : wmColor === 'emerald'
+              ? '4, 120, 87'
+              : '30, 64, 175';
+
       const c = document.createElement('canvas');
       c.width = 900;
       c.height = 300;
       const ctx = c.getContext('2d');
       if (!ctx) throw new Error('Canvas unavailable');
       ctx.clearRect(0, 0, c.width, c.height);
-      ctx.fillStyle = `rgba(30, 64, 175, ${Math.min(0.85, Math.max(0.08, wmOpacity / 100))})`;
+      ctx.fillStyle = `rgba(${colorRgb}, ${Math.min(0.85, Math.max(0.08, wmOpacity / 100))})`;
       ctx.font = `800 ${Math.max(24, wmSize * 1.4)}px "Plus Jakarta Sans", "Noto Sans Bengali", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -392,15 +492,31 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
 
       for (const page of pages) {
         const { width, height } = page.getSize();
-        const drawW = Math.min(width * 0.85, 520);
-        const drawH = (drawW / 900) * 300;
-        page.drawImage(wmImg, {
-          x: (width - drawW) / 2 + 40,
-          y: (height - drawH) / 2 - 90,
-          width: drawW,
-          height: drawH,
-          rotate: degrees(32),
-        });
+        if (wmTiled) {
+          const drawW = Math.min(width * 0.42, 260);
+          const drawH = (drawW / 900) * 300;
+          for (const rx of [0.22, 0.72]) {
+            for (const ry of [0.22, 0.52, 0.8]) {
+              page.drawImage(wmImg, {
+                x: width * rx - drawW / 2,
+                y: height * ry - drawH / 2,
+                width: drawW,
+                height: drawH,
+                rotate: degrees(28),
+              });
+            }
+          }
+        } else {
+          const drawW = Math.min(width * 0.85, 520);
+          const drawH = (drawW / 900) * 300;
+          page.drawImage(wmImg, {
+            x: (width - drawW) / 2 + 40,
+            y: (height - drawH) / 2 - 90,
+            width: drawW,
+            height: drawH,
+            rotate: degrees(32),
+          });
+        }
       }
 
       const bytes = await pdfDoc.save();
@@ -422,12 +538,14 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-              {lang === 'bn' ? 'অ্যাডভান্সড PDF ডকুমেন্ট স্টুডিও' : 'Advanced PDF Document Studio'}
+              {lang === 'bn'
+                ? 'প্রো PDF ডকুমেন্ট ও পেজ অর্গানাইজার স্টুডিও'
+                : 'Pro PDF Document & Page Organizer Studio'}
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
               {lang === 'bn'
-                ? 'ছবি থেকে A4 (পোর্ট্রেট/ল্যান্ডস্কেপ) PDF বানান, মার্জিন সেট করুন, একাধিক PDF জোড়া দিন, পেজ আলাদা করুন, রোটেট করুন অথবা কাস্টম ওয়াটারমার্ক স্ট্যাম্প লাগান।'
-                : 'Build A4 Portrait/Landscape PDFs with custom margins, merge multiple PDFs, extract page ranges, rotate sideways pages, or apply custom diagonal watermarks.'}
+                ? 'থাম্বনেইল প্রিভিউসহ ছবি→PDF, সাইজ কমানো (Compress), একাধিক PDF মার্জ, পেজ ডিলিট/রিঅর্ডার, স্প্লিট, রোটেট ও কাস্টম ওয়াটারমার্ক।'
+                : 'Build compressed A4/Letter PDFs from images with live thumbnails, merge documents, delete or reorder pages, extract ranges, rotate, or apply tiled watermarks.'}
             </p>
           </div>
 
@@ -436,6 +554,7 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
               [
                 { id: 'img2pdf', label: lang === 'bn' ? 'ছবি → PDF' : 'Images → PDF' },
                 { id: 'merge', label: lang === 'bn' ? 'মার্জ' : 'Merge' },
+                { id: 'organize', label: lang === 'bn' ? 'পেজ সাজান' : 'Organize' },
                 { id: 'split', label: lang === 'bn' ? 'স্প্লিট' : 'Extract' },
                 { id: 'rotate', label: lang === 'bn' ? 'রোটেট' : 'Rotate' },
                 { id: 'watermark', label: lang === 'bn' ? 'ওয়াটারমার্ক' : 'Watermark' },
@@ -459,55 +578,107 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
       </div>
 
       {mode === 'img2pdf' && (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/60">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              {lang === 'bn' ? 'পেজ সাইজ:' : 'Page Size:'}
-            </span>
-            <div className="inline-flex rounded-lg bg-slate-200/70 p-1 dark:bg-slate-800">
-              {(
-                [
-                  { id: 'a4', label: 'A4 Portrait' },
-                  { id: 'a4-land', label: 'A4 Landscape' },
-                  { id: 'fit', label: 'Fit Image' },
-                ] as const
-              ).map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setPageSize(p.id)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
-                    pageSize === p.id
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
+        <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800 dark:bg-slate-950/60">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {lang === 'bn' ? 'পেজ সাইজ' : 'Page Format'}
+            </label>
+            <select
+              value={pageSize}
+              onChange={(e) =>
+                setPageSize(e.target.value as 'a4' | 'a4-land' | 'letter' | 'fit')
+              }
+              className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+            >
+              <option value="a4">A4 Portrait</option>
+              <option value="a4-land">A4 Landscape</option>
+              <option value="letter">US Letter</option>
+              <option value="fit">Fit Image</option>
+            </select>
           </div>
 
           {pageSize !== 'fit' && (
-            <div className="flex items-center gap-2 text-xs">
-              <span className="font-semibold text-slate-700 dark:text-slate-300">
-                {lang === 'bn' ? 'মার্জিন:' : 'Margin:'}
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={60}
-                step={6}
-                value={marginPt}
-                onChange={(e) => setMarginPt(Number(e.target.value))}
-                className="w-24 accent-violet-600"
-              />
-              <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400">
-                {marginPt}pt
-              </span>
-            </div>
+            <>
+              <div>
+                <div className="flex justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  <span>{lang === 'bn' ? 'মার্জিন' : 'Margin'}</span>
+                  <span className="font-mono tabular-nums">{marginPt}pt</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={60}
+                  step={6}
+                  value={marginPt}
+                  onChange={(e) => setMarginPt(Number(e.target.value))}
+                  className="mt-2.5 w-full accent-violet-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {lang === 'bn' ? 'ছবির ফিট' : 'Image Fit'}
+                </label>
+                <div className="mt-1 grid h-9 grid-cols-2 rounded-lg bg-slate-200/70 p-0.5 dark:bg-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setImgFit('contain')}
+                    className={`rounded-md text-xs font-semibold ${
+                      imgFit === 'contain'
+                        ? 'bg-white text-slate-900 dark:bg-slate-700 dark:text-white'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    Contain
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setImgFit('cover')}
+                    className={`rounded-md text-xs font-semibold ${
+                      imgFit === 'cover'
+                        ? 'bg-white text-slate-900 dark:bg-slate-700 dark:text-white'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    Fill
+                  </button>
+                </div>
+              </div>
+            </>
           )}
+
+          <div>
+            <div className="flex justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
+              <span>{lang === 'bn' ? 'ছবির কোয়ালিটি (কম্প্রেস)' : 'Compression Quality'}</span>
+              <span className="font-mono tabular-nums">{imgQuality}%</span>
+            </div>
+            <input
+              type="range"
+              min={45}
+              max={100}
+              step={5}
+              value={imgQuality}
+              onChange={(e) => setImgQuality(Number(e.target.value))}
+              className="mt-2.5 w-full accent-violet-600"
+            />
+          </div>
         </div>
+      )}
+
+      {(mode === 'img2pdf' || mode === 'merge' || mode === 'organize') && (
+        <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+          <input
+            type="checkbox"
+            checked={addPageNumbers}
+            onChange={(e) => setAddPageNumbers(e.target.checked)}
+            className="h-4 w-4 accent-violet-600"
+          />
+          <span>
+            {lang === 'bn'
+              ? 'প্রতিটি পেজের নিচে পেজ নম্বর যোগ করুন (1 / N)'
+              : 'Stamp page numbers at bottom center (1 / N)'}
+          </span>
+        </label>
       )}
 
       {mode === 'rotate' && (
@@ -535,8 +706,8 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
       )}
 
       {mode === 'watermark' && (
-        <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4 sm:grid-cols-3 dark:border-slate-800 dark:bg-slate-950/60">
-          <div>
+        <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4 sm:grid-cols-2 lg:grid-cols-5 dark:border-slate-800 dark:bg-slate-950/60">
+          <div className="lg:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
               {lang === 'bn' ? 'ওয়াটারমার্ক লেখা' : 'Watermark Text'}
             </label>
@@ -549,8 +720,38 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
             />
           </div>
           <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {lang === 'bn' ? 'রঙ ও প্যাটার্ন' : 'Color & Pattern'}
+            </label>
+            <div className="mt-1 flex items-center gap-2">
+              <select
+                value={wmColor}
+                onChange={(e) =>
+                  setWmColor(e.target.value as 'blue' | 'red' | 'slate' | 'emerald')
+                }
+                className="h-10 flex-1 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              >
+                <option value="blue">Royal Blue</option>
+                <option value="red">Crimson</option>
+                <option value="slate">Charcoal</option>
+                <option value="emerald">Emerald</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => setWmTiled((t) => !t)}
+                className={`h-10 rounded-lg border px-2.5 text-xs font-semibold ${
+                  wmTiled
+                    ? 'border-violet-600 bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300'
+                    : 'border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                }`}
+              >
+                {wmTiled ? 'Tiled' : 'Single'}
+              </button>
+            </div>
+          </div>
+          <div>
             <div className="flex justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
-              <span>{lang === 'bn' ? 'অপ্যাসিটি (Opacity)' : 'Opacity'}</span>
+              <span>{lang === 'bn' ? 'অপ্যাসিটি' : 'Opacity'}</span>
               <span className="font-mono tabular-nums">{wmOpacity}%</span>
             </div>
             <input
@@ -612,8 +813,88 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
         </div>
       )}
 
-      {files.length > 0 && (
-        <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+      {/* Image Thumbnail Grid for img2pdf */}
+      {mode === 'img2pdf' && imgEntries.length > 0 && (
+        <div className="space-y-4 border-t border-slate-200 pt-4 dark:border-slate-800">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+            {imgEntries.map((entry, idx) => (
+              <div
+                key={`${entry.file.name}-${idx}`}
+                className="flex flex-col justify-between overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/60"
+              >
+                <div className="relative h-28 bg-slate-200/70 dark:bg-slate-900">
+                  <img
+                    src={entry.thumbUrl}
+                    alt={entry.file.name}
+                    className="h-full w-full object-contain p-1"
+                  />
+                  <span className="absolute left-2 top-2 rounded bg-slate-950/75 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                    P{idx + 1}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-1 px-2.5 py-1.5">
+                  <span className="truncate text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                    {entry.file.name}
+                  </span>
+                  <div className="flex shrink-0 items-center">
+                    <button
+                      type="button"
+                      onClick={() => moveFile(idx, -1)}
+                      aria-label="Move up"
+                      className="rounded p-1 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
+                    >
+                      <ArrowUp className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveFile(idx, 1)}
+                      aria-label="Move down"
+                      className="rounded p-1 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
+                    >
+                      <ArrowDown className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        URL.revokeObjectURL(entry.thumbUrl);
+                        const next = imgEntries.filter((_, i) => i !== idx);
+                        setImgEntries(next);
+                        setFiles(next.map((n) => n.file));
+                      }}
+                      aria-label="Remove image"
+                      className="rounded p-1 text-slate-500 hover:text-red-600"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleImgToPdf}
+            className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:from-violet-700 hover:to-indigo-700 disabled:opacity-60"
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            <span>
+              {busy
+                ? lang === 'bn'
+                  ? 'PDF তৈরি হচ্ছে...'
+                  : 'Generating PDF...'
+                : lang === 'bn'
+                  ? `PDF তৈরি ও ডাউনলোড করুন (${imgEntries.length} পেজ)`
+                  : `Generate & Download PDF (${imgEntries.length} pages)`}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* File List for PDF operations */}
+      {mode !== 'img2pdf' && files.length > 0 && (
+        <div className="space-y-4 border-t border-slate-200 pt-4 dark:border-slate-800">
           <div className="space-y-2">
             {files.map((f, idx) => (
               <div
@@ -628,15 +909,12 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
                     </p>
                     <p className="font-mono text-xs tabular-nums text-slate-500">
                       {formatBytes(f.size)}
-                      {(mode === 'split' || mode === 'rotate' || mode === 'watermark') &&
-                      splitTotalPages > 0
-                        ? ` · ${splitTotalPages} pages`
-                        : ''}
+                      {splitTotalPages > 0 ? ` · ${splitTotalPages} pages` : ''}
                     </p>
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  {(mode === 'img2pdf' || mode === 'merge') && (
+                  {mode === 'merge' && (
                     <>
                       <button
                         type="button"
@@ -685,16 +963,75 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
             </div>
           )}
 
+          {mode === 'organize' && pageOrder.length > 0 && (
+            <div className="space-y-2.5 rounded-xl border border-violet-200 bg-violet-50/40 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-900 dark:text-white">
+                  {lang === 'bn'
+                    ? `পেজ সাজান বা ডিলিট করুন (${pageOrder.length} পেজ বাকি)`
+                    : `Reorder or Delete Pages (${pageOrder.length} remaining)`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPageOrder(Array.from({ length: splitTotalPages }, (_, i) => i + 1))
+                  }
+                  className="text-xs font-semibold text-violet-700 hover:underline dark:text-violet-400"
+                >
+                  {lang === 'bn' ? 'রিসেট অর্ডার' : 'Reset Pages'}
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                {pageOrder.map((pageNum, idx) => (
+                  <div
+                    key={`${pageNum}-${idx}`}
+                    className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-2 dark:border-slate-700 dark:bg-slate-900"
+                  >
+                    <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">
+                      P{pageNum}
+                    </span>
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (idx === 0) return;
+                          const cp = [...pageOrder];
+                          [cp[idx - 1], cp[idx]] = [cp[idx], cp[idx - 1]];
+                          setPageOrder(cp);
+                        }}
+                        aria-label="Move page earlier"
+                        className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        <ArrowUp className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (pageOrder.length <= 1) return;
+                          setPageOrder((prev) => prev.filter((_, i) => i !== idx));
+                        }}
+                        aria-label="Delete page"
+                        className="rounded p-1 text-slate-500 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <button
             type="button"
             disabled={busy}
             onClick={
-              mode === 'img2pdf'
-                ? handleImgToPdf
-                : mode === 'merge'
-                  ? handleMergePdfs
-                  : mode === 'split'
-                    ? handleSplitPdf
+              mode === 'merge'
+                ? handleMergePdfs
+                : mode === 'split'
+                  ? handleSplitPdf
+                  : mode === 'organize'
+                    ? handleOrganizePdf
                     : mode === 'rotate'
                       ? handleRotatePdf
                       : handleWatermarkPdf
@@ -707,18 +1044,18 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
                 ? lang === 'bn'
                   ? 'PDF তৈরি হচ্ছে...'
                   : 'Processing PDF...'
-                : mode === 'img2pdf'
+                : mode === 'merge'
                   ? lang === 'bn'
-                    ? 'PDF তৈরি ও ডাউনলোড করুন'
-                    : 'Generate & Download PDF'
-                  : mode === 'merge'
+                    ? 'PDF মার্জ ও ডাউনলোড করুন'
+                    : 'Merge & Download PDF'
+                  : mode === 'split'
                     ? lang === 'bn'
-                      ? 'PDF মার্জ ও ডাউনলোড করুন'
-                      : 'Merge & Download PDF'
-                    : mode === 'split'
+                      ? 'নির্বাচিত পেজ ডাউনলোড করুন'
+                      : 'Extract & Download PDF'
+                    : mode === 'organize'
                       ? lang === 'bn'
-                        ? 'নির্বাচিত পেজ ডাউনলোড করুন'
-                        : 'Extract & Download PDF'
+                        ? 'সাজানো PDF সেভ করুন'
+                        : 'Export Organized PDF'
                       : mode === 'rotate'
                         ? lang === 'bn'
                           ? `${rotateDeg}° রোটেট করে সেভ করুন`
@@ -731,7 +1068,6 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
         </div>
       )}
 
-      {/* Direct Native Anchor Fallback Card so PDFs Always Save Even in Strict Mobile Browsers/Iframes */}
       {readyPdf && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/80 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/40">
           <div className="flex items-center gap-2.5">

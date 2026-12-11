@@ -65,6 +65,45 @@ function formatReadableDate(d: Date, lang: Language): string {
   }
 }
 
+function getZodiacSign(month: number, day: number, lang: Language): string {
+  const m = month + 1;
+  const signs: Array<{ m: number; d: number; en: string; bn: string }> = [
+    { m: 1, d: 20, en: 'Capricorn', bn: 'মকর (Capricorn)' },
+    { m: 2, d: 19, en: 'Aquarius', bn: 'কুম্ভ (Aquarius)' },
+    { m: 3, d: 21, en: 'Pisces', bn: 'মীন (Pisces)' },
+    { m: 4, d: 20, en: 'Aries', bn: 'মেষ (Aries)' },
+    { m: 5, d: 21, en: 'Taurus', bn: 'বৃষ (Taurus)' },
+    { m: 6, d: 21, en: 'Gemini', bn: 'মিথুন (Gemini)' },
+    { m: 7, d: 23, en: 'Cancer', bn: 'কর্কট (Cancer)' },
+    { m: 8, d: 23, en: 'Leo', bn: 'সিংহ (Leo)' },
+    { m: 9, d: 23, en: 'Virgo', bn: 'কন্যা (Virgo)' },
+    { m: 10, d: 23, en: 'Libra', bn: 'তুলা (Libra)' },
+    { m: 11, d: 22, en: 'Scorpio', bn: 'বৃশ্চিক (Scorpio)' },
+    { m: 12, d: 22, en: 'Sagittarius', bn: 'ধনু (Sagittarius)' },
+  ];
+  const found = signs.find((s) => m === s.m && day < s.d) || signs[m === 12 && day >= 22 ? 0 : m % 12];
+  return lang === 'bn' ? found.bn : found.en;
+}
+
+function getGenerationLabel(year: number, lang: Language): string {
+  if (year >= 2013) return lang === 'bn' ? 'জেনারেশন আলফা (Gen Alpha)' : 'Generation Alpha';
+  if (year >= 1997) return lang === 'bn' ? 'জেনারেশন জেড (Gen Z)' : 'Generation Z';
+  if (year >= 1981) return lang === 'bn' ? 'মিলেনিয়াল (Millennial)' : 'Millennial';
+  if (year >= 1965) return lang === 'bn' ? 'জেনারেশন এক্স (Gen X)' : 'Generation X';
+  return lang === 'bn' ? 'সিনিয়র / বেবি বুমার' : 'Boomer / Classic';
+}
+
+function countLeapYearsBetween(start: Date, end: Date): number {
+  let count = 0;
+  for (let y = start.getFullYear(); y <= end.getFullYear(); y++) {
+    const isLeap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+    if (!isLeap) continue;
+    const feb29 = new Date(y, 1, 29);
+    if (feb29 >= start && feb29 <= end) count += 1;
+  }
+  return count;
+}
+
 export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
   lang,
   onRequestDownload,
@@ -200,6 +239,9 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
       totalMinutes,
       totalSeconds,
       bornWeekday,
+      zodiac: getZodiacSign(startDayOnly.getMonth(), startDayOnly.getDate(), lang),
+      generation: getGenerationLabel(startDayOnly.getFullYear(), lang),
+      leapYearsLived: countLeapYearsBetween(startDayOnly, endDayOnly),
       nextBdayDateLabel: formatReadableDate(nextBday, lang),
       nextBdayWeekday,
       daysToNextBday,
@@ -627,6 +669,33 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
                             : `Exceeded ${maxJobAge}y limit by ${ageResult.limitDiff.years}y ${ageResult.limitDiff.months}m ${ageResult.limitDiff.days}d.`}
                     </p>
                   </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/50">
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    {lang === 'bn' ? 'রাশি (Zodiac Sign)' : 'Zodiac Sign'}
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">
+                    {ageResult.zodiac}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/50">
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    {lang === 'bn' ? 'প্রজন্ম (Generation)' : 'Generation Cohort'}
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">
+                    {ageResult.generation}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/50">
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    {lang === 'bn' ? 'অতিক্রান্ত লিপ ইয়ার (Feb 29)' : 'Leap Days Lived (Feb 29)'}
+                  </p>
+                  <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-slate-900 dark:text-white">
+                    {ageResult.leapYearsLived} {lang === 'bn' ? 'বার' : 'leap years'}
+                  </p>
                 </div>
               </div>
 

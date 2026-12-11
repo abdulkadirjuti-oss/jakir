@@ -20,7 +20,7 @@
       "destination": "/api/sitemap"
     },
     {
-      "source": "/((?!robots\\.txt|sitemap\\.xml|icon\\.svg|api/|assets/|src/assets/).*)",
+      "source": "/((?!robots\\.txt|sitemap\\.xml|icon\\.svg|google191a7e5370dbfea0\\.html|api/|assets/|src/assets/).*)",
       "destination": "/index.html"
     }
   ]

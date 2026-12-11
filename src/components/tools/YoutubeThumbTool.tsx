@@ -5,9 +5,11 @@ import {
   ClipboardPaste,
   Copy,
   Download,
+  Eye,
   Loader2,
   Maximize2,
   Search,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import type { Language } from '../../types';
@@ -20,6 +22,7 @@ interface YoutubeThumbToolProps {
 
 type VideoAspectKey = '16:9' | '9:16' | '4:3' | '1:1' | '21:9';
 type RatioMode = 'auto' | VideoAspectKey;
+type CropAnchor = 'center' | 'start' | 'end';
 
 interface AspectSpec {
   key: VideoAspectKey;
@@ -198,7 +201,9 @@ function renderCroppedVariantDataUrl(
   targetW: number,
   targetH: number,
   mime: string,
-  quality: number
+  quality: number,
+  anchor: CropAnchor,
+  boostEnhance: boolean
 ): Promise<{ dataUrl: string; blob: Blob }> {
   return new Promise((resolve, reject) => {
     const targetRatio = targetW / targetH;
@@ -211,10 +216,12 @@ function renderCroppedVariantDataUrl(
 
     if (srcRatio > targetRatio) {
       cropW = bounds.sh * targetRatio;
-      cropX = bounds.sx + (bounds.sw - cropW) / 2;
+      const slackX = bounds.sw - cropW;
+      cropX = bounds.sx + (anchor === 'start' ? 0 : anchor === 'end' ? slackX : slackX / 2);
     } else if (srcRatio < targetRatio) {
       cropH = bounds.sw / targetRatio;
-      cropY = bounds.sy + (bounds.sh - cropH) / 2;
+      const slackY = bounds.sh - cropH;
+      cropY = bounds.sy + (anchor === 'start' ? 0 : anchor === 'end' ? slackY : slackY / 2);
     }
 
     const canvas = document.createElement('canvas');
@@ -227,6 +234,9 @@ function renderCroppedVariantDataUrl(
     }
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
+    if (boostEnhance) {
+      ctx.filter = 'contrast(108%) saturate(115%) brightness(103%)';
+    }
     ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
 
     canvas.toBlob(
@@ -276,7 +286,6 @@ async function loadBestSourceImage(videoId: string): Promise<{
           el.onerror = () => reject(new Error('Decode error'));
           el.src = objUrl;
         });
-        // YouTube returns a 120x90 grey placeholder when maxresdefault doesn't exist
         if (img.naturalWidth > 160) {
           return { img, sourceUrl: cand.url, allUrls };
         }
@@ -319,6 +328,9 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
   } | null>(null);
 
   const [ratioMode, setRatioMode] = useState<RatioMode>('auto');
+  const [cropAnchor, setCropAnchor] = useState<CropAnchor>('center');
+  const [boostEnhance, setBoostEnhance] = useState<boolean>(false);
+  const [showSafeZone, setShowSafeZone] = useState<boolean>(false);
   const [downloadFmt, setDownloadFmt] = useState<'jpg' | 'png' | 'webp'>('jpg');
   const [exportQuality, setExportQuality] = useState<number>(94);
   const [renderedThumbs, setRenderedThumbs] = useState<RenderedThumbItem[]>([]);
@@ -377,7 +389,6 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
       const { img, allUrls } = await loadBestSourceImage(videoId);
       const { bounds, pixelRatio } = detectActiveBounds(img);
 
-      // Priority: explicit /shorts/ URL -> pixel-trimmed bar ratio -> oEmbed ratio -> 16:9 default
       let detectedRatio: VideoAspectKey = '16:9';
       let detectionNote = lang === 'bn' ? 'স্বয়ংক্রিয় 16:9 শনাক্ত' : 'Auto-detected 16:9';
 
@@ -445,7 +456,9 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
             tier.width,
             tier.height,
             mime,
-            quality
+            quality,
+            cropAnchor,
+            boostEnhance
           );
           items.push({
             id: tier.id,
@@ -467,7 +480,7 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
     return () => {
       active = false;
     };
-  }, [videoMeta, activeSpec, downloadFmt, exportQuality, lang]);
+  }, [videoMeta, activeSpec, downloadFmt, exportQuality, cropAnchor, boostEnhance, lang]);
 
   const handlePaste = async () => {
     try {
@@ -508,13 +521,13 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
       <div className="border-b border-slate-200 pb-5 dark:border-slate-800">
         <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
           {lang === 'bn'
-            ? 'YouTube স্মার্ট-রেশিও থাম্বনেইল ডাউনলোডার'
-            : 'YouTube Smart-Ratio Thumbnail Studio'}
+            ? 'YouTube স্মার্ট-রেশিও থাম্বনেইল প্রো স্টুডিও'
+            : 'YouTube Smart-Ratio Creator Thumbnail Studio'}
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
           {lang === 'bn'
-            ? 'আপনি যে রেশিওর YouTube ভিডিও বা Shorts-এর লিঙ্ক দেবেন (16:9, 9:16 Shorts, 4:3, 1:1 বা 21:9), কালো বর্ডার বাদ দিয়ে ঠিক সেই রেশিওতেই HD থাম্বনেইল তৈরি ও ডাউনলোড হবে।'
-            : 'Automatically detects your video aspect ratio (16:9, 9:16 Shorts, 4:3, 1:1, or 21:9), trims black bars, and renders clean thumbnails in that exact ratio.'}
+            ? 'ভিডিও বা Shorts-এর রেশিও (16:9, 9:16, 4:3, 1:1, 21:9) অটো ডিটেক্ট করে কালো বর্ডার বাদ দেয়, ক্রপ অ্যাঙ্কর, কালার বুস্ট ও YouTube UI সেফ-জোন প্রিভিউসহ JPG/PNG/WebP সেভ করুন।'
+            : 'Auto-detects exact video ratios (16:9, 9:16 Shorts, 4:3, 1:1, 21:9), strips black bars, lets you shift crop focus, enhance colors, and check YouTube UI safe zones.'}
         </p>
       </div>
 
@@ -534,7 +547,7 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
               if (error) setError(null);
             }}
             placeholder="https://www.youtube.com/watch?v=... or youtube.com/shorts/..."
-            className="h-12 w-full rounded-xl border border-slate-300 bg-slate-50 pl-4 pr-20 text-sm text-slate-900 focus:border-blue-700 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+            className="h-12 w-full rounded-xl border border-slate-300 bg-slate-50 pl-4 pr-20 text-sm text-slate-900 focus:border-red-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
           />
           <div className="absolute right-2">
             {urlInput ? (
@@ -566,7 +579,7 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
         <button
           type="submit"
           disabled={loading}
-          className="inline-flex h-12 min-w-[164px] shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60 whitespace-nowrap dark:bg-blue-600"
+          className="inline-flex h-12 min-w-[164px] shrink-0 items-center justify-center gap-2 rounded-xl bg-red-600 px-5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60 whitespace-nowrap"
         >
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
           <span>{lang === 'bn' ? 'থাম্বনেইল খুঁজুন' : 'Get Thumbnails'}</span>
@@ -582,7 +595,6 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
 
       {videoMeta && (
         <div className="space-y-5 border-t border-slate-200 pt-5 dark:border-slate-800">
-          {/* Video Title + Controls */}
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0">
               <h3 className="truncate text-base font-bold text-slate-900 dark:text-white">
@@ -590,7 +602,7 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
               </h3>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                 {videoMeta.author} · {videoMeta.detectionNote} ·{' '}
-                <span className="font-semibold text-blue-700 dark:text-blue-400">
+                <span className="font-semibold text-red-600 dark:text-red-400">
                   {lang === 'bn' ? activeSpec.labelBn : activeSpec.labelEn}
                 </span>
               </p>
@@ -608,7 +620,7 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
                     max={100}
                     value={exportQuality}
                     onChange={(e) => setExportQuality(Number(e.target.value))}
-                    className="w-20 accent-blue-700"
+                    className="w-20 accent-red-600"
                   />
                   <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
                     {exportQuality}%
@@ -635,44 +647,100 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
             </div>
           </div>
 
-          {/* Aspect Ratio Switcher (Auto-Detected by Default) */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/50">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
-              <Maximize2 className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
-              <span>
-                {lang === 'bn' ? 'আউটপুট রেশিও:' : 'Output Aspect Ratio:'}
-              </span>
+          {/* Aspect Ratio + Creator Reframe & Safe Zone Controls */}
+          <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <Maximize2 className="h-3.5 w-3.5 text-red-600 dark:text-red-400" />
+                <span>{lang === 'bn' ? 'আউটপুট রেশিও:' : 'Output Aspect Ratio:'}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-200/70 p-1 dark:bg-slate-800">
+                {(
+                  [
+                    {
+                      id: 'auto',
+                      label:
+                        lang === 'bn'
+                          ? `অটো (${videoMeta.detectedRatio})`
+                          : `Auto (${videoMeta.detectedRatio})`,
+                    },
+                    { id: '16:9', label: '16:9' },
+                    { id: '9:16', label: '9:16 Shorts' },
+                    { id: '4:3', label: '4:3' },
+                    { id: '1:1', label: '1:1' },
+                    { id: '21:9', label: '21:9' },
+                  ] as const
+                ).map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => setRatioMode(r.id)}
+                    className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      ratioMode === r.id
+                        ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                    }`}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-200/70 p-1 dark:bg-slate-800">
-              {(
-                [
-                  {
-                    id: 'auto',
-                    label:
-                      lang === 'bn'
-                        ? `অটো (${videoMeta.detectedRatio})`
-                        : `Auto (${videoMeta.detectedRatio})`,
-                  },
-                  { id: '16:9', label: '16:9' },
-                  { id: '9:16', label: '9:16 Shorts' },
-                  { id: '4:3', label: '4:3' },
-                  { id: '1:1', label: '1:1' },
-                  { id: '21:9', label: '21:9' },
-                ] as const
-              ).map((r) => (
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3 dark:border-slate-800">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-300">
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>{lang === 'bn' ? 'ক্রপ ফোকাস:' : 'Crop Focus:'}</span>
+                </span>
+                <div className="inline-flex rounded-lg bg-slate-200/70 p-0.5 dark:bg-slate-800">
+                  {(
+                    [
+                      { id: 'start', label: lang === 'bn' ? 'বাম / উপর' : 'Left / Top' },
+                      { id: 'center', label: lang === 'bn' ? 'মাঝখান' : 'Center' },
+                      { id: 'end', label: lang === 'bn' ? 'ডান / নিচ' : 'Right / Bottom' },
+                    ] as const
+                  ).map((anc) => (
+                    <button
+                      key={anc.id}
+                      type="button"
+                      onClick={() => setCropAnchor(anc.id)}
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
+                        cropAnchor === anc.id
+                          ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {anc.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                <label className="flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={boostEnhance}
+                    onChange={(e) => setBoostEnhance(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-red-600"
+                  />
+                  <span>{lang === 'bn' ? 'কালার পপ বুস্ট' : 'Vibrant Pop Boost'}</span>
+                </label>
+
                 <button
-                  key={r.id}
                   type="button"
-                  onClick={() => setRatioMode(r.id)}
-                  className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                    ratioMode === r.id
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  onClick={() => setShowSafeZone((s) => !s)}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                    showSafeZone
+                      ? 'border-red-600 bg-red-50 text-red-700 dark:border-red-500 dark:bg-red-950/60 dark:text-red-300'
+                      : 'border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
                   }`}
                 >
-                  {r.label}
+                  <Eye className="h-3 w-3" />
+                  <span>{lang === 'bn' ? 'YouTube UI সেফ-জোন' : 'YT Safe-Zone'}</span>
                 </button>
-              ))}
+              </div>
             </div>
           </div>
 
@@ -691,7 +759,7 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
               >
                 <div className="flex items-center justify-center bg-slate-200/70 p-2 dark:bg-slate-900">
                   <div
-                    className="w-full overflow-hidden rounded-lg bg-slate-950"
+                    className="relative w-full overflow-hidden rounded-lg bg-slate-950"
                     style={{
                       aspectRatio: activeSpec.cssAspect,
                       maxHeight: activeRatioKey === '9:16' ? '340px' : '240px',
@@ -704,6 +772,14 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
                       referrerPolicy="no-referrer"
                       className="h-full w-full object-contain"
                     />
+                    {showSafeZone && (
+                      <div className="pointer-events-none absolute inset-0">
+                        <span className="absolute bottom-2 right-2 rounded bg-black/85 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                          12:48
+                        </span>
+                        <div className="absolute inset-x-0 bottom-0 h-1 rounded-b bg-red-600/80" />
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -720,7 +796,7 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
                     <button
                       type="button"
                       onClick={() => handleDownloadThumb(thumb)}
-                      className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
+                      className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700"
                     >
                       <Download className="h-3.5 w-3.5" />
                       <span>
