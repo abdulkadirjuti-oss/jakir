@@ -1,6 +1,6 @@
 {
   "name": "Ai Downloadar",
   "description": "All-in-one everyday web utility studio for image compression, PDF conversion, QR code generation, video frame & audio extraction, and YouTube HD thumbnail saving.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

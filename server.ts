@@ -1,10 +1,12 @@
 import 'dotenv/config';
 import express from 'express';
 import fs from 'fs';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import removeBgHandler from './api/remove-bg.js';
 import sitemapHandler from './api/sitemap.js';
+import { attachLiveWebSocketServer, listLiveVoicesHandler } from './server/liveBridge.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -15,6 +17,7 @@ async function startServer() {
   app.use(express.json({ limit: '10mb' }));
 
   app.post('/api/remove-bg', (req, res) => removeBgHandler(req, res));
+  app.get('/api/live/voices', (req, res) => listLiveVoicesHandler(req, res));
   app.get('/api/sitemap', (req, res) => sitemapHandler(req, res));
   app.get('/sitemap.xml', (req, res) => sitemapHandler(req, res));
 
@@ -40,7 +43,10 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = http.createServer(app);
+  attachLiveWebSocketServer(server);
+
+  server.listen(PORT, '0.0.0.0', () => {
     console.log(`KitFlow server listening on http://0.0.0.0:${PORT}`);
   });
 }

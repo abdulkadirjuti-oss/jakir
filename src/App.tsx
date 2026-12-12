@@ -31,11 +31,11 @@ const VALID_TOOL_IDS = new Set<string>(TOOL_CATALOG.map((t) => t.id));
 
 const TOP_NAV_ITEMS: Array<{ id: ActiveToolId; labelEn: string; labelBn: string }> = [
   { id: 'image', labelEn: 'Photo', labelBn: 'ছবি' },
+  { id: 'live-translate', labelEn: 'Live Translate', labelBn: 'লাইভ অনুবাদ' },
+  { id: 'live-voice', labelEn: 'Voice AI', labelBn: 'ভয়েস AI' },
   { id: 'pdf', labelEn: 'PDF', labelBn: 'PDF' },
   { id: 'invoice', labelEn: 'Invoice', labelBn: 'ইনভয়েস' },
   { id: 'qr', labelEn: 'QR', labelBn: 'QR' },
-  { id: 'age-calculator', labelEn: 'Age', labelBn: 'বয়স' },
-  { id: 'calculators', labelEn: 'EMI & Math', labelBn: 'হিসাব' },
 ];
 
 function readToolFromUrl(): ActiveToolId {

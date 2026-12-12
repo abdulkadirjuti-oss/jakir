@@ -37,6 +37,7 @@ import {
   generatePrintSheetPdfBlob,
   magicWandMaskEdit,
   PAPER_DIMENSIONS_MM,
+  preloadCutoutEngine,
   processImageFile,
   type BackdropMode,
   type ImageHistogram,
@@ -572,7 +573,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
   });
   const [maskFeather, setMaskFeather] = useState<number>(0.5);
   const [maskShrink, setMaskShrink] = useState<number>(0);
-  const [decontaminate, setDecontaminate] = useState<number>(60);
+  const [decontaminate, setDecontaminate] = useState<number>(90);
   const [magicTolerance, setMagicTolerance] = useState<number>(24);
   const [brushSize, setBrushSize] = useState<number>(28);
   const [aiBusy, setAiBusy] = useState<boolean>(false);
@@ -917,6 +918,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       return next;
     });
 
+    preloadCutoutEngine();
     runCompression(nextList);
   };
 
@@ -1009,7 +1011,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
     setBorderPx(0);
     setMaskFeather(0.5);
     setMaskShrink(0);
-    setDecontaminate(60);
+    setDecontaminate(80);
     setBackdropMode('original');
     setAiError(null);
     runCompression(items, {
@@ -1036,24 +1038,35 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       borderPx: 0,
       maskFeather: 0.5,
       maskShrink: 0,
-      decontaminate: 60,
+      decontaminate: 90,
       backdropMode: 'original',
     });
   };
 
   // Gemini + ISNet Neural AI Background Cutout handler
-  const handleRunAiCutout = async (desiredMode?: BackdropMode) => {
+  const handleRunAiCutout = async (
+    desiredMode?: BackdropMode,
+    cutoutMode: 'fast' | 'ultra-hd' = 'fast'
+  ) => {
     if (!activeItem) return;
     setAiBusy(true);
     setAiProgress(2);
     setAiError(null);
+    const targetId = activeItem.id;
     try {
-      const { maskCanvas, subjectLabel } = await generateAiCutoutMask(activeItem.file, (pct) => {
-        setAiProgress(pct);
-      });
-      masksRef.current[activeItem.id] = maskCanvas;
-      maskUndoRef.current[activeItem.id] = [];
-      setAiLabels((prev) => ({ ...prev, [activeItem.id]: subjectLabel }));
+      const { maskCanvas, subjectLabel } = await generateAiCutoutMask(
+        activeItem.file,
+        (pct) => {
+          setAiProgress(pct);
+        },
+        (label) => {
+          setAiLabels((prev) => ({ ...prev, [targetId]: label }));
+        },
+        cutoutMode
+      );
+      masksRef.current[targetId] = maskCanvas;
+      maskUndoRef.current[targetId] = [];
+      setAiLabels((prev) => ({ ...prev, [targetId]: subjectLabel }));
       setMaskVersion((v) => v + 1);
 
       pushHistory();
@@ -2004,9 +2017,9 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   className={`relative h-[360px] w-full touch-none select-none overflow-hidden rounded-2xl border border-slate-200 sm:h-[430px] dark:border-slate-800 ${
                     activeTool === 'move' ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'
                   } ${
-                    checkerBg
+                    checkerBg && backdropMode === 'transparent'
                       ? 'bg-[linear-gradient(45deg,#cbd5e1_25%,transparent_25%,transparent_75%,#cbd5e1_75%,#cbd5e1),linear-gradient(45deg,#cbd5e1_25%,transparent_25%,transparent_75%,#cbd5e1_75%,#cbd5e1)] [background-position:0_0,8px_8px] [background-size:16px_16px] bg-white dark:bg-slate-900 dark:bg-[linear-gradient(45deg,#1e293b_25%,transparent_25%,transparent_75%,#1e293b_75%,#1e293b),linear-gradient(45deg,#1e293b_25%,transparent_25%,transparent_75%,#1e293b_75%,#1e293b)]'
-                      : 'bg-slate-950'
+                      : 'bg-slate-200/80 dark:bg-slate-950'
                   }`}
                 >
                   {activeItem?.output && (
@@ -2507,7 +2520,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                     <button
                       type="button"
                       disabled={aiBusy || !activeItem}
-                      onClick={() => handleRunAiCutout()}
+                      onClick={() => handleRunAiCutout(undefined, 'fast')}
                       className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3 py-2 text-xs font-semibold text-white shadow-xs hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60"
                     >
                       {aiBusy ? (
@@ -2528,6 +2541,20 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                           ? 'AI দিয়ে ব্যাকগ্রাউন্ড রিমুভ'
                           : 'AI Remove Background'}
                       </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={aiBusy || !activeItem}
+                      onClick={() => handleRunAiCutout(undefined, 'ultra-hd')}
+                      title={
+                        lang === 'bn'
+                          ? 'জটিল কোঁকড়ানো চুল বা আউটডোর ছবির জন্য গভীর নিউরাল আল্ট্রা এইচডি মোড'
+                          : 'Deep neural Ultra HD matting for complex curly hair or busy scenes'
+                      }
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-indigo-300 bg-white px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-60 dark:border-indigo-700 dark:bg-slate-900 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
+                    >
+                      <span>{lang === 'bn' ? 'HD হেয়ার মোড' : 'Ultra HD'}</span>
                     </button>
 
                     {activeMaskExists && (

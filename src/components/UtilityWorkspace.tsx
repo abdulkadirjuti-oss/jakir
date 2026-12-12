@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AudioLines,
   Cake,
   Calculator,
   ChevronDown,
@@ -8,6 +9,7 @@ import {
   Film,
   Image as ImageIcon,
   KeyRound,
+  Languages,
   Menu,
   Moon,
   QrCode,
@@ -31,9 +33,13 @@ import { AgeCalculatorTool } from './tools/AgeCalculatorTool';
 import { CalculatorSuiteTool } from './tools/CalculatorSuiteTool';
 import { TextStudioTool } from './tools/TextStudioTool';
 import { PasswordGeneratorTool } from './tools/PasswordGeneratorTool';
+import { LiveTranslateTool } from './tools/LiveTranslateTool';
+import { LiveVoiceChatTool } from './tools/LiveVoiceChatTool';
 
 export type ActiveToolId =
   | 'image'
+  | 'live-translate'
+  | 'live-voice'
   | 'video'
   | 'yt-thumb'
   | 'pdf'
@@ -46,7 +52,11 @@ export type ActiveToolId =
 
 export interface ToolDefinition {
   id: ActiveToolId;
-  categoryEn: 'Image & Media' | 'Documents & Business' | 'Calculators & Text';
+  categoryEn:
+    | 'AI Voice & Live'
+    | 'Image & Media'
+    | 'Documents & Business'
+    | 'Calculators & Text';
   categoryBn: string;
   titleEn: string;
   titleBn: string;
@@ -177,6 +187,32 @@ export const TOOL_CATALOG: ToolDefinition[] = [
     activeRowClass: 'bg-cyan-50/90 text-cyan-900 ring-1 ring-cyan-200 dark:bg-cyan-950/60 dark:text-cyan-200 dark:ring-cyan-800',
   },
   {
+    id: 'live-translate',
+    categoryEn: 'AI Voice & Live',
+    categoryBn: 'AI ভয়েস ও লাইভ',
+    titleEn: 'Live Speech Translator',
+    titleBn: 'লাইভ ভয়েস ট্রান্সলেটর',
+    subtitleEn: 'Real-time speech-to-speech translation across 70+ languages',
+    subtitleBn: '৭০+ ভাষায় তাৎক্ষণিক লাইভ কথা থেকে কথা অনুবাদ ও ট্রান্সক্রিপ্ট',
+    keywords: 'live translate speech voice translator realtime bengali english arabic hindi spanish language interpreter',
+    icon: <Languages className="h-4 w-4 shrink-0" />,
+    iconBoxClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300',
+    activeRowClass: 'bg-emerald-50/90 text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:ring-emerald-800',
+  },
+  {
+    id: 'live-voice',
+    categoryEn: 'AI Voice & Live',
+    categoryBn: 'AI ভয়েস ও লাইভ',
+    titleEn: 'Live Voice Conversations',
+    titleBn: 'লাইভ ভয়েস কথোপকথন',
+    subtitleEn: 'Natural two-way AI voice chat, coach & interactive assistant',
+    subtitleBn: 'সরাসরি মাইক্রোফোনে দুই-মুখী AI ভয়েস কথা ও তাৎক্ষণিক উত্তর',
+    keywords: 'live voice chat assistant talk audio conversation coach tutor realtime microphone',
+    icon: <AudioLines className="h-4 w-4 shrink-0" />,
+    iconBoxClass: 'bg-violet-100 text-violet-700 dark:bg-violet-950/70 dark:text-violet-300',
+    activeRowClass: 'bg-violet-50/90 text-violet-900 ring-1 ring-violet-200 dark:bg-violet-950/60 dark:text-violet-200 dark:ring-violet-800',
+  },
+  {
     id: 'password',
     categoryEn: 'Calculators & Text',
     categoryBn: 'ক্যালকুলেটর ও টেক্সট',
@@ -192,6 +228,7 @@ export const TOOL_CATALOG: ToolDefinition[] = [
 ];
 
 const CATEGORIES = [
+  { key: 'AI Voice & Live', bn: 'AI ভয়েস ও লাইভ', accentDot: 'text-emerald-600 dark:text-emerald-400' },
   { key: 'Image & Media', bn: 'ছবি ও মিডিয়া', accentDot: 'text-indigo-600 dark:text-indigo-400' },
   { key: 'Documents & Business', bn: 'ডকুমেন্ট ও ব্যবসা', accentDot: 'text-violet-600 dark:text-violet-400' },
   { key: 'Calculators & Text', bn: 'ক্যালকুলেটর ও টেক্সট', accentDot: 'text-rose-600 dark:text-rose-400' },
@@ -320,6 +357,10 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
     switch (activeTool) {
       case 'image':
         return <ImageCompressorTool lang={lang} onRequestDownload={handleRequestDownload} />;
+      case 'live-translate':
+        return <LiveTranslateTool lang={lang} onRequestDownload={handleRequestDownload} />;
+      case 'live-voice':
+        return <LiveVoiceChatTool lang={lang} onRequestDownload={handleRequestDownload} />;
       case 'video':
         return <VideoToolsPanel lang={lang} onRequestDownload={handleRequestDownload} />;
       case 'yt-thumb':

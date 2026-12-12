@@ -20,6 +20,26 @@ export const TOOL_SEO: Record<ActiveToolId, ToolSeoEntry> = {
     keywords:
       'photo editor passport studio, portrait retouch skin smooth, change photo background blue white, a4 passport print sheet, direct print passport photo, KitFlow',
   },
+  'live-translate': {
+    titleEn: 'Real-Time Speech-to-Speech Live Translator | KitFlow',
+    titleBn: 'রিয়েল-টাইম লাইভ ভয়েস থেকে ভয়েস ট্রান্সলেটর | KitFlow',
+    descriptionEn:
+      'Translate spoken audio in real time across 70+ languages with instant voice output and bilingual live transcription.',
+    descriptionBn:
+      '৭০টিরও বেশি ভাষায় মাইক্রোফোনে কথা বলে তাৎক্ষণিক ভয়েস অনুবাদ ও লাইভ লিখিত ট্রান্সক্রিপ্ট পান।',
+    keywords:
+      'live speech translation, real-time voice translator, bengali to english speech translator, gemini live translate, KitFlow',
+  },
+  'live-voice': {
+    titleEn: 'Live AI Voice Conversations & Speaking Coach | KitFlow',
+    titleBn: 'লাইভ AI ভয়েস কথোপকথন ও স্পিকিং অ্যাসিস্ট্যান্ট | KitFlow',
+    descriptionEn:
+      'Talk directly with a real-time conversational voice assistant with natural low-latency audio responses and live transcript history.',
+    descriptionBn:
+      'সরাসরি মাইক্রোফোনে কথা বলে তাৎক্ষণিক ভয়েস উত্তর, উচ্চারণ অনুশীলন ও লাইভ কথোপকথন করুন।',
+    keywords:
+      'live voice conversation, ai voice chat realtime, speaking coach, interactive voice assistant, KitFlow',
+  },
   video: {
     titleEn: 'Video Frame Burst, Waveform & WAV Mastering | KitFlow',
     titleBn: 'ভিডিও ফ্রেম ক্যাপচার, ওয়েভফর্ম ও WAV অডিও স্টুডিও | KitFlow',
