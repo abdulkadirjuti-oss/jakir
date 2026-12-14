@@ -22,6 +22,7 @@ import type { AdUnit, Language, MonetizationSettings } from '../types';
 import { COPY } from '../i18n';
 import { useMediaQuery } from '../hooks/useViewport';
 import { AdZoneStack } from './AdSlotRenderer';
+import { MobileInContentAd } from './SideAdColumns';
 import { ImageCompressorTool } from './tools/ImageCompressorTool';
 import { PdfStudioTool } from './tools/PdfStudioTool';
 import { VideoToolsPanel } from './tools/VideoToolsPanel';
@@ -327,6 +328,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
     label: string;
   } | null>(null);
   const [countdown, setCountdown] = useState(0);
+  const isDesktopMd = useMediaQuery('(min-width: 768px)', false);
   const isDesktopLg = useMediaQuery('(min-width: 1024px)', false);
 
   useEffect(() => {
@@ -705,11 +707,15 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
             {renderActiveTool()}
           </div>
 
-          <AdZoneStack
-            zone="in_feed_native"
-            legacySlot={monetization.slots.in_feed_native}
-            adUnits={adUnits}
-          />
+          {isDesktopMd ? (
+            <AdZoneStack
+              zone="in_feed_native"
+              legacySlot={monetization.slots.in_feed_native}
+              adUnits={adUnits}
+            />
+          ) : (
+            <MobileInContentAd lang={lang} />
+          )}
         </div>
       </div>
 

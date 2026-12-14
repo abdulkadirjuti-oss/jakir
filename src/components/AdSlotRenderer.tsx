@@ -41,8 +41,14 @@ function resolveStaticAdFile(rawHtml: string): string | null {
   if (rawHtml.includes('590b24ea25ea7f337ebb07ba7a7de62a')) {
     return '/ads/top-728x90.html';
   }
-  if (rawHtml.includes('19d23f8a8f22e8e746968e48e130aa3f')) {
+  if (
+    rawHtml.includes('6f167723b36378d022c6550ce9308f2a') ||
+    rawHtml.includes('19d23f8a8f22e8e746968e48e130aa3f')
+  ) {
     return '/ads/top-320x50.html';
+  }
+  if (rawHtml.includes('adebe2166ef093bec2b6c2fb2e4133e9')) {
+    return '/ads/incontent-300x250.html';
   }
   if (rawHtml.includes('26bee2e3f705270ec250bfa510cb6add')) {
     return '/ads/left-160x600.html';
@@ -67,6 +73,7 @@ function isOversizedDesktopBanner(
 const STATIC_DIMS: Record<string, { width: number; height: number }> = {
   '/ads/top-728x90.html': { width: 728, height: 90 },
   '/ads/top-320x50.html': { width: 320, height: 50 },
+  '/ads/incontent-300x250.html': { width: 300, height: 250 },
   '/ads/left-160x600.html': { width: 160, height: 600 },
   '/ads/right-160x600.html': { width: 160, height: 600 },
 };

@@ -9,8 +9,9 @@ import { useMediaQuery } from '../hooks/useViewport';
  * The live slots load dedicated static same-domain HTML pages:
  *   - Left 160x600:  /ads/left-160x600.html  (public/ads/left-160x600.html)
  *   - Right 160x600: /ads/right-160x600.html (public/ads/right-160x600.html)
- *   - Top 728x90:    /ads/top-728x90.html    (public/ads/top-728x90.html)
- *   - Top 320x50:    /ads/top-320x50.html    (public/ads/top-320x50.html)
+ *   - Top 728x90:    /ads/top-728x90.html        (public/ads/top-728x90.html)
+ *   - Top 320x50:    /ads/top-320x50.html        (public/ads/top-320x50.html)
+ *   - In-Content:    /ads/incontent-300x250.html (public/ads/incontent-300x250.html)
  *
  * Loading via same-domain `src="/ads/..."` with
  * `sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin"`
@@ -222,6 +223,32 @@ export const TopLeaderboardAd: React.FC<{ lang: Language }> = ({ lang }) => {
           title={ariaLabel}
           width={width}
           height={height}
+        />
+      </div>
+    </div>
+  );
+};
+
+export const MobileInContentAd: React.FC<{ lang: Language }> = ({ lang }) => {
+  const isDesktop = useMediaQuery('(min-width: 768px)', false);
+  if (isDesktop) return null;
+
+  const ariaLabel =
+    lang === 'bn' ? 'টুলের নিচের স্পনসরড ব্যানার' : 'In-content sponsored banner';
+
+  return (
+    <div className="relative z-10 w-full overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-3 py-1 dark:border-slate-800 dark:bg-slate-950/60">
+        <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:text-slate-500">
+          SPONSORED
+        </span>
+      </div>
+      <div className="w-full overflow-hidden px-1.5 py-2">
+        <ScaledBannerFrame
+          src="/ads/incontent-300x250.html"
+          title={ariaLabel}
+          width={300}
+          height={250}
         />
       </div>
     </div>
