@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import type { AdUnit, Language, MonetizationSettings } from '../types';
 import { COPY } from '../i18n';
+import { useMediaQuery } from '../hooks/useViewport';
 import { AdZoneStack } from './AdSlotRenderer';
 import { ImageCompressorTool } from './tools/ImageCompressorTool';
 import { PdfStudioTool } from './tools/PdfStudioTool';
@@ -326,6 +327,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
     label: string;
   } | null>(null);
   const [countdown, setCountdown] = useState(0);
+  const isDesktopLg = useMediaQuery('(min-width: 1024px)', false);
 
   useEffect(() => {
     setRecentTools((prev) => {
@@ -656,8 +658,8 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
             : ''
         }`}
       >
-        {desktopSidebarOpen && (
-          <div className="hidden space-y-5 lg:block">
+        {desktopSidebarOpen && isDesktopLg && (
+          <div className="space-y-5">
             <aside className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900">
               <button
                 type="button"
@@ -708,14 +710,6 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
             legacySlot={monetization.slots.in_feed_native}
             adUnits={adUnits}
           />
-
-          <div className="lg:hidden">
-            <AdZoneStack
-              zone="sidebar_skyscraper"
-              legacySlot={monetization.slots.sidebar_skyscraper}
-              adUnits={adUnits}
-            />
-          </div>
         </div>
       </div>
 

@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { Language } from '../types';
+import { useMediaQuery } from '../hooks/useViewport';
 
 /**
  * ============================================================================
@@ -38,7 +39,7 @@ export const RIGHT_SIDEBAR_AD_CODE = `<script>
 </script>
 <script data-cfasync="false" src="https://bicea.org/22/26bee2e3f705270ec250bfa510cb6add"></script>`;
 
-const AD_SANDBOX_ATTRS =
+export const AD_SANDBOX_ATTRS =
   'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin';
 
 interface SideAdColumnProps {
@@ -47,6 +48,10 @@ interface SideAdColumnProps {
 }
 
 export const SideAdColumn: React.FC<SideAdColumnProps> = ({ side, lang }) => {
+  // Never mount or fetch 160x600 side iframes below 1280px
+  const isWideDesktop = useMediaQuery('(min-width: 1280px)', false);
+  if (!isWideDesktop) return null;
+
   const rawCode = (side === 'left' ? LEFT_SIDEBAR_AD_CODE : RIGHT_SIDEBAR_AD_CODE).trim();
   const hasRealBanner = rawCode.length > 0;
   const adSrc = side === 'left' ? '/ads/left-160x600.html' : '/ads/right-160x600.html';
@@ -72,7 +77,7 @@ export const SideAdColumn: React.FC<SideAdColumnProps> = ({ side, lang }) => {
   return (
     <aside
       aria-label={sideAriaLabel}
-      className="sticky top-20 z-10 my-3 hidden w-[174px] shrink-0 xl:my-4 xl:block"
+      className="sticky top-20 z-10 my-4 w-[174px] shrink-0"
     >
       <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-slate-800 dark:bg-slate-900">
         <div className="border-b border-slate-100 bg-slate-50/85 px-2.5 py-1.5 text-center text-[10px] font-semibold tracking-wider text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
@@ -112,20 +117,91 @@ export const SideAdColumn: React.FC<SideAdColumnProps> = ({ side, lang }) => {
   );
 };
 
-export const TopLeaderboardAd: React.FC<{ lang: Language }> = ({ lang }) => {
-  const [isDesktop, setIsDesktop] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return true;
-    return window.matchMedia('(min-width: 768px)').matches;
-  });
+interface ScaledBannerFrameProps {
+  src: string;
+  title: string;
+  width: number;
+  height: number;
+}
+
+/**
+ * Renders a fixed-dimension banner iframe without clipping or horizontal overflow.
+ * If the parent container is narrower than `width` (e.g. a 320px ad inside a 320px-wide
+ * mobile viewport with outer padding), scales the wrapper proportionally from top center
+ * while keeping the iframe itself at exact native pixel dimensions.
+ */
+export const ScaledBannerFrame: React.FC<ScaledBannerFrameProps> = ({
+  src,
+  title,
+  width,
+  height,
+}) => {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState<number>(1);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const mq = window.matchMedia('(min-width: 768px)');
-    const sync = () => setIsDesktop(mq.matches);
-    sync();
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
-  }, []);
+    const el = hostRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const avail = el.clientWidth;
+      if (avail > 0 && avail < width) {
+        setScale(avail / width);
+      } else {
+        setScale(1);
+      }
+    };
+
+    measure();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [width]);
+
+  const scaledHeight = Math.ceil(height * scale);
+
+  return (
+    <div ref={hostRef} className="flex w-full justify-center overflow-hidden">
+      <div
+        style={{
+          width: `${Math.round(width * scale)}px`,
+          height: `${scaledHeight}px`,
+        }}
+        className="relative overflow-hidden rounded-md bg-slate-50/60 dark:bg-slate-950/40"
+      >
+        <div
+          style={{
+            width: `${width}px`,
+            height: `${height}px`,
+            transform: scale < 1 ? `scale(${scale})` : undefined,
+            transformOrigin: 'top left',
+          }}
+        >
+          <iframe
+            key={src}
+            title={title}
+            src={src}
+            width={width}
+            height={height}
+            sandbox={AD_SANDBOX_ATTRS}
+            scrolling="no"
+            className="block overflow-hidden border-0 bg-transparent"
+            style={{ width: `${width}px`, height: `${height}px` }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const TopLeaderboardAd: React.FC<{ lang: Language }> = ({ lang }) => {
+  const isDesktop = useMediaQuery('(min-width: 768px)', false);
 
   const adSrc = isDesktop ? '/ads/top-728x90.html' : '/ads/top-320x50.html';
   const width = isDesktop ? 728 : 320;
@@ -137,26 +213,16 @@ export const TopLeaderboardAd: React.FC<{ lang: Language }> = ({ lang }) => {
     <div className="relative z-10 w-full overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
       <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-3 py-1 dark:border-slate-800 dark:bg-slate-950/60">
         <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:text-slate-500">
-          Sponsored
+          SPONSORED
         </span>
       </div>
-      <div className="flex w-full justify-center overflow-hidden px-2 py-1.5">
-        <div
-          style={{ width: `${width}px`, height: `${height}px` }}
-          className="max-w-full overflow-hidden rounded-md bg-slate-50/60 dark:bg-slate-950/40"
-        >
-          <iframe
-            key={isDesktop ? 'top-728x90' : 'top-320x50'}
-            title={ariaLabel}
-            src={adSrc}
-            width={width}
-            height={height}
-            sandbox={AD_SANDBOX_ATTRS}
-            scrolling="no"
-            className="block max-w-full overflow-hidden border-0 bg-transparent"
-            style={{ width: `${width}px`, height: `${height}px` }}
-          />
-        </div>
+      <div className="w-full overflow-hidden px-1 py-1.5 sm:px-2">
+        <ScaledBannerFrame
+          src={adSrc}
+          title={ariaLabel}
+          width={width}
+          height={height}
+        />
       </div>
     </div>
   );

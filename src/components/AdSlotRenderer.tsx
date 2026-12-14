@@ -1,6 +1,8 @@
 import React, { useEffect, useId, useState } from 'react';
 import { ExternalLink, Megaphone } from 'lucide-react';
 import type { AdSlotConfig, AdSlotId, AdUnit } from '../types';
+import { useMediaQuery } from '../hooks/useViewport';
+import { AD_SANDBOX_ATTRS, ScaledBannerFrame } from './SideAdColumns';
 
 interface AdSlotRendererProps {
   slot: AdSlotConfig;
@@ -48,6 +50,27 @@ function resolveStaticAdFile(rawHtml: string): string | null {
   return null;
 }
 
+function isOversizedDesktopBanner(
+  rawHtml: string,
+  staticPath: string | null,
+  initialHeightPx: number
+): boolean {
+  if (staticPath === '/ads/top-728x90.html' || staticPath === '/ads/left-160x600.html') {
+    return true;
+  }
+  if (initialHeightPx >= 400) return true;
+  if (/\b['"]?width['"]?\s*:\s*(728|468)\b/i.test(rawHtml)) return true;
+  if (/\b['"]?height['"]?\s*:\s*600\b/i.test(rawHtml)) return true;
+  return false;
+}
+
+const STATIC_DIMS: Record<string, { width: number; height: number }> = {
+  '/ads/top-728x90.html': { width: 728, height: 90 },
+  '/ads/top-320x50.html': { width: 320, height: 50 },
+  '/ads/left-160x600.html': { width: 160, height: 600 },
+  '/ads/right-160x600.html': { width: 160, height: 600 },
+};
+
 const AutoResizeAdFrame: React.FC<AutoResizeAdFrameProps> = ({
   title,
   htmlBody,
@@ -57,6 +80,7 @@ const AutoResizeAdFrame: React.FC<AutoResizeAdFrameProps> = ({
   label = 'Sponsored',
 }) => {
   const frameId = useId();
+  const isDesktop = useMediaQuery('(min-width: 768px)', false);
   const maxAllowedH = compact
     ? Math.min(100, Math.max(50, initialHeightPx || 90))
     : Math.min(600, Math.max(90, initialHeightPx || 250));
@@ -65,6 +89,9 @@ const AutoResizeAdFrame: React.FC<AutoResizeAdFrameProps> = ({
     : Math.min(maxAllowedH, Math.max(50, initialHeightPx || 250));
 
   const staticPath = resolveStaticAdFile(htmlBody);
+  const hideOversizedOnMobile =
+    !isDesktop && isOversizedDesktopBanner(htmlBody, staticPath, initialHeightPx);
+
   const [measuredHeight, setMeasuredHeight] = useState<number>(reservedStartH);
   const [blobUrl, setBlobUrl] = useState<string>('');
 
@@ -73,7 +100,7 @@ const AutoResizeAdFrame: React.FC<AutoResizeAdFrameProps> = ({
   }, [reservedStartH, htmlBody]);
 
   useEffect(() => {
-    if (staticPath) {
+    if (hideOversizedOnMobile || staticPath) {
       setBlobUrl('');
       return;
     }
@@ -131,9 +158,10 @@ const AutoResizeAdFrame: React.FC<AutoResizeAdFrameProps> = ({
     return () => {
       URL.revokeObjectURL(url);
     };
-  }, [frameId, htmlBody, staticPath]);
+  }, [frameId, hideOversizedOnMobile, htmlBody, staticPath]);
 
   useEffect(() => {
+    if (hideOversizedOnMobile) return;
     const onMessage = (ev: MessageEvent) => {
       if (
         ev.data &&
@@ -151,14 +179,16 @@ const AutoResizeAdFrame: React.FC<AutoResizeAdFrameProps> = ({
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [autoHeight, compact, frameId, maxAllowedH]);
+  }, [autoHeight, compact, frameId, hideOversizedOnMobile, maxAllowedH]);
 
+  // Do not mount or load 728px-wide or 600px-tall desktop banners on mobile viewports
+  if (hideOversizedOnMobile) {
+    return null;
+  }
+
+  const staticDims = staticPath ? STATIC_DIMS[staticPath] : undefined;
   const frameSrc = staticPath || blobUrl;
-  const activeHeight = staticPath
-    ? reservedStartH
-    : autoHeight || compact
-      ? measuredHeight
-      : reservedStartH;
+  const activeHeight = autoHeight || compact ? measuredHeight : reservedStartH;
 
   if (!frameSrc) {
     return null;
@@ -171,15 +201,24 @@ const AutoResizeAdFrame: React.FC<AutoResizeAdFrameProps> = ({
           {label}
         </span>
       </div>
-      <div className={`flex w-full justify-center overflow-hidden ${compact ? 'px-2 py-1' : 'p-2'}`}>
-        <iframe
-          title={title}
-          sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin"
-          scrolling="no"
-          src={frameSrc}
-          style={{ height: `${activeHeight}px`, maxHeight: `${maxAllowedH}px` }}
-          className="block w-full overflow-hidden border-0 transition-[height] duration-150"
-        />
+      <div className={`flex w-full justify-center overflow-hidden ${compact ? 'px-1 py-1 sm:px-2' : 'p-1.5 sm:p-2'}`}>
+        {staticPath && staticDims ? (
+          <ScaledBannerFrame
+            src={staticPath}
+            title={title}
+            width={staticDims.width}
+            height={staticDims.height}
+          />
+        ) : (
+          <iframe
+            title={title}
+            sandbox={AD_SANDBOX_ATTRS}
+            scrolling="no"
+            src={frameSrc}
+            style={{ height: `${activeHeight}px`, maxHeight: `${maxAllowedH}px` }}
+            className="block w-full overflow-hidden border-0 transition-[height] duration-150"
+          />
+        )}
       </div>
     </div>
   );
@@ -329,12 +368,7 @@ const AdUnitCard: React.FC<{ unit: AdUnit; compact?: boolean }> = ({
   unit,
   compact = false,
 }) => {
-  const deviceClass =
-    unit.deviceTarget === 'desktop'
-      ? 'hidden lg:block'
-      : unit.deviceTarget === 'mobile'
-      ? 'lg:hidden'
-      : 'block';
+  const isDesktopLg = useMediaQuery('(min-width: 1024px)', false);
 
   // Global overlay / popunder / social bar scripts are blocked to protect site navigation
   if (
@@ -344,6 +378,10 @@ const AdUnitCard: React.FC<{ unit: AdUnit; compact?: boolean }> = ({
   ) {
     return null;
   }
+
+  // Conditionally omit mismatched device targets in JS so hidden iframes never load
+  if (unit.deviceTarget === 'desktop' && !isDesktopLg) return null;
+  if (unit.deviceTarget === 'mobile' && isDesktopLg) return null;
 
   const resolvedHeight = compact
     ? Math.min(100, Math.max(50, unit.heightPx || 90))
@@ -356,16 +394,14 @@ const AdUnitCard: React.FC<{ unit: AdUnit; compact?: boolean }> = ({
   ) {
     if (!unit.code.trim()) return null;
     return (
-      <div className={deviceClass}>
-        <AutoResizeAdFrame
-          title={unit.name}
-          htmlBody={unit.code}
-          autoHeight={unit.autoHeight}
-          initialHeightPx={resolvedHeight}
-          compact={compact}
-          label="Sponsored"
-        />
-      </div>
+      <AutoResizeAdFrame
+        title={unit.name}
+        htmlBody={unit.code}
+        autoHeight={unit.autoHeight}
+        initialHeightPx={resolvedHeight}
+        compact={compact}
+        label="Sponsored"
+      />
     );
   }
 
@@ -376,16 +412,14 @@ const AdUnitCard: React.FC<{ unit: AdUnit; compact?: boolean }> = ({
     const adHtml = `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${client}" crossorigin="anonymous"></script><ins class="adsbygoogle" style="display:block;width:100%" data-ad-client="${client}" data-ad-slot="${slotId}" data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle = window.adsbygoogle || []).push({});</script>`;
 
     return (
-      <div className={deviceClass}>
-        <AutoResizeAdFrame
-          title={unit.name}
-          htmlBody={adHtml}
-          autoHeight={unit.autoHeight}
-          initialHeightPx={resolvedHeight}
-          compact={compact}
-          label="Advertisement"
-        />
-      </div>
+      <AutoResizeAdFrame
+        title={unit.name}
+        htmlBody={adHtml}
+        autoHeight={unit.autoHeight}
+        initialHeightPx={resolvedHeight}
+        compact={compact}
+        label="Advertisement"
+      />
     );
   }
 
@@ -394,44 +428,42 @@ const AdUnitCard: React.FC<{ unit: AdUnit; compact?: boolean }> = ({
   if (!safeHref) return null;
 
   return (
-    <div className={deviceClass}>
-      <div className="relative z-10 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="border-b border-slate-100 bg-slate-50/70 px-3 py-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-500">
-          Sponsored
-        </div>
-        <div className={`flex flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between ${compact ? 'py-2.5' : 'py-3.5'}`}>
-          <div className="flex min-w-0 items-center gap-3.5">
-            {unit.imageUrl && (
-              <div className="relative h-12 w-20 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 sm:h-14 sm:w-24 dark:border-slate-700 dark:bg-slate-800">
-                <img
-                  src={unit.imageUrl}
-                  alt={unit.title || unit.name}
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover"
-                />
-              </div>
-            )}
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                {unit.title || unit.name}
-              </p>
-              {unit.subtitle && (
-                <p className="line-clamp-1 text-xs text-slate-600 dark:text-slate-400">
-                  {unit.subtitle}
-                </p>
-              )}
+    <div className="relative z-10 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div className="border-b border-slate-100 bg-slate-50/70 px-3 py-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-500">
+        Sponsored
+      </div>
+      <div className={`flex flex-col gap-2 px-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4 ${compact ? 'py-2' : 'py-2.5 sm:py-3.5'}`}>
+        <div className="flex min-w-0 items-center gap-3">
+          {unit.imageUrl && (
+            <div className="relative h-11 w-16 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 sm:h-14 sm:w-24 dark:border-slate-700 dark:bg-slate-800">
+              <img
+                src={unit.imageUrl}
+                alt={unit.title || unit.name}
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
+              />
             </div>
+          )}
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {unit.title || unit.name}
+            </p>
+            {unit.subtitle && (
+              <p className="line-clamp-1 text-xs text-slate-600 dark:text-slate-400">
+                {unit.subtitle}
+              </p>
+            )}
           </div>
-          <a
-            href={safeHref}
-            target="_blank"
-            rel="noopener noreferrer sponsored"
-            className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap dark:bg-blue-600 dark:hover:bg-blue-500"
-          >
-            <span>{unit.ctaText || 'Visit Offer'}</span>
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
         </div>
+        <a
+          href={safeHref}
+          target="_blank"
+          rel="noopener noreferrer sponsored"
+          className="inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap dark:bg-blue-600 dark:hover:bg-blue-500"
+        >
+          <span>{unit.ctaText || 'Visit Offer'}</span>
+          <ExternalLink className="h-3.5 w-3.5" />
+        </a>
       </div>
     </div>
   );

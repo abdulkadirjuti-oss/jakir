@@ -360,12 +360,12 @@ export default function App() {
         </div>
       </header>
 
-      <div className="mx-auto flex w-full max-w-[1680px] flex-1 items-start justify-center gap-3 px-2.5 xl:gap-4 2xl:gap-6 2xl:px-6">
+      <div className="mx-auto flex w-full max-w-[1680px] flex-1 items-start justify-center gap-3 px-1.5 sm:px-2.5 xl:gap-4 2xl:gap-6 2xl:px-6">
         <SideAdColumn side="left" lang={lang} />
 
         <main id="top" className="min-w-0 max-w-7xl flex-1">
           {/* Top Leaderboard Banner (same-domain static /ads/top-728x90.html & /ads/top-320x50.html) */}
-          <div className="mx-auto max-w-7xl px-4 pt-2.5 pb-1 sm:px-6 lg:px-8 xl:px-2 2xl:px-4">
+          <div className="mx-auto max-w-7xl px-1 pt-2 pb-1 sm:px-6 lg:px-8 xl:px-2 2xl:px-4">
             <TopLeaderboardAd lang={lang} />
           </div>
 
