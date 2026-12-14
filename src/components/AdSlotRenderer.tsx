@@ -35,6 +35,19 @@ interface AutoResizeAdFrameProps {
   label?: string;
 }
 
+function resolveStaticAdFile(rawHtml: string): string | null {
+  if (rawHtml.includes('590b24ea25ea7f337ebb07ba7a7de62a')) {
+    return '/ads/top-728x90.html';
+  }
+  if (rawHtml.includes('19d23f8a8f22e8e746968e48e130aa3f')) {
+    return '/ads/top-320x50.html';
+  }
+  if (rawHtml.includes('26bee2e3f705270ec250bfa510cb6add')) {
+    return '/ads/left-160x600.html';
+  }
+  return null;
+}
+
 const AutoResizeAdFrame: React.FC<AutoResizeAdFrameProps> = ({
   title,
   htmlBody,
@@ -48,16 +61,77 @@ const AutoResizeAdFrame: React.FC<AutoResizeAdFrameProps> = ({
     ? Math.min(100, Math.max(50, initialHeightPx || 90))
     : Math.min(600, Math.max(90, initialHeightPx || 250));
   const reservedStartH = compact
-    ? Math.min(60, maxAllowedH)
+    ? Math.min(90, maxAllowedH)
     : Math.min(maxAllowedH, Math.max(50, initialHeightPx || 250));
 
+  const staticPath = resolveStaticAdFile(htmlBody);
   const [measuredHeight, setMeasuredHeight] = useState<number>(reservedStartH);
-  const [hasVisibleContent, setHasVisibleContent] = useState<boolean>(true);
+  const [blobUrl, setBlobUrl] = useState<string>('');
 
   useEffect(() => {
     setMeasuredHeight(reservedStartH);
-    setHasVisibleContent(true);
   }, [reservedStartH, htmlBody]);
+
+  useEffect(() => {
+    if (staticPath) {
+      setBlobUrl('');
+      return;
+    }
+
+    const sanitizedHtml = htmlBody.replace(/<meta[^>]+http-equiv=["']?refresh["']?[^>]*>/gi, '');
+    const resizerScript = `<script>(function(){
+      var fid = ${JSON.stringify(frameId)};
+      function measureRoot(){
+        try {
+          var root = document.getElementById('kf-ad-root');
+          if (!root) return 0;
+          var rootRect = root.getBoundingClientRect();
+          var maxH = 0;
+          var children = root.querySelectorAll('*');
+          for (var i = 0; i < children.length; i++) {
+            var el = children[i];
+            var tag = el.tagName;
+            if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK') continue;
+            var r = el.getBoundingClientRect();
+            if (r.height > 0 && r.width > 0) {
+              var relBottom = r.bottom - rootRect.top;
+              if (relBottom > maxH) maxH = relBottom;
+            }
+          }
+          if (maxH <= 0 && rootRect.height > 0) maxH = rootRect.height;
+          return Math.ceil(maxH);
+        } catch (e) { return 0; }
+      }
+      function report(){
+        var h = measureRoot();
+        if (h > 4) {
+          try {
+            window.parent.postMessage({ type: 'kitflow-ad-resize', frameId: fid, height: h }, '*');
+          } catch (e) {}
+        }
+      }
+      window.addEventListener('load', report);
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(report);
+        var rEl = document.getElementById('kf-ad-root');
+        if (rEl) ro.observe(rEl);
+      }
+      if (typeof MutationObserver !== 'undefined') {
+        new MutationObserver(report).observe(document.body, { childList: true, subtree: true, attributes: true });
+      }
+      var ticks = 0;
+      var iv = setInterval(function(){ report(); if (++ticks > 20) clearInterval(iv); }, 350);
+      setTimeout(report, 150);
+    })();</script>`;
+
+    const docHtml = `<!doctype html><html><head><meta charset="utf-8" /><base target="_blank" rel="noopener noreferrer" /><style>html,body{margin:0;padding:0;width:100%;height:auto!important;min-height:0!important;overflow:hidden!important;background:transparent;}#kf-ad-root{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;}#kf-ad-root>*{margin-left:auto;margin-right:auto;max-width:100%!important;}</style></head><body><div id="kf-ad-root">${sanitizedHtml}</div>${resizerScript}</body></html>`;
+    const blob = new Blob([docHtml], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    setBlobUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [frameId, htmlBody, staticPath]);
 
   useEffect(() => {
     const onMessage = (ev: MessageEvent) => {
@@ -69,14 +143,7 @@ const AutoResizeAdFrame: React.FC<AutoResizeAdFrameProps> = ({
         typeof ev.data.height === 'number'
       ) {
         const rawH = Math.ceil(ev.data.height);
-        if (rawH <= 4) {
-          if (ev.data.settled === true) {
-            setHasVisibleContent(false);
-          }
-          return;
-        }
-        setHasVisibleContent(true);
-        if (autoHeight || compact) {
+        if (rawH > 4 && (autoHeight || compact)) {
           const clamped = Math.max(48, Math.min(maxAllowedH, rawH));
           setMeasuredHeight(clamped);
         }
@@ -86,60 +153,16 @@ const AutoResizeAdFrame: React.FC<AutoResizeAdFrameProps> = ({
     return () => window.removeEventListener('message', onMessage);
   }, [autoHeight, compact, frameId, maxAllowedH]);
 
-  const sanitizedHtml = htmlBody.replace(/<meta[^>]+http-equiv=["']?refresh["']?[^>]*>/gi, '');
+  const frameSrc = staticPath || blobUrl;
+  const activeHeight = staticPath
+    ? reservedStartH
+    : autoHeight || compact
+      ? measuredHeight
+      : reservedStartH;
 
-  const resizerScript = `<script>(function(){
-    var fid = ${JSON.stringify(frameId)};
-    var startTs = Date.now();
-    function measureRoot(){
-      try {
-        var root = document.getElementById('kf-ad-root');
-        if (!root) return 0;
-        var rootRect = root.getBoundingClientRect();
-        var maxH = 0;
-        var children = root.querySelectorAll('*');
-        for (var i = 0; i < children.length; i++) {
-          var el = children[i];
-          var tag = el.tagName;
-          if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK') continue;
-          var r = el.getBoundingClientRect();
-          if (r.height > 0 && r.width > 0) {
-            var relBottom = r.bottom - rootRect.top;
-            if (relBottom > maxH) maxH = relBottom;
-          }
-        }
-        if (maxH <= 0 && rootRect.height > 0) maxH = rootRect.height;
-        return Math.ceil(maxH);
-      } catch (e) { return 0; }
-    }
-    function report(){
-      var h = measureRoot();
-      var settled = (Date.now() - startTs) > 2600;
-      try {
-        window.parent.postMessage({ type: 'kitflow-ad-resize', frameId: fid, height: h, settled: settled }, '*');
-      } catch (e) {}
-    }
-    window.addEventListener('load', report);
-    if (typeof ResizeObserver !== 'undefined') {
-      var ro = new ResizeObserver(report);
-      var rEl = document.getElementById('kf-ad-root');
-      if (rEl) ro.observe(rEl);
-    }
-    if (typeof MutationObserver !== 'undefined') {
-      new MutationObserver(report).observe(document.body, { childList: true, subtree: true, attributes: true });
-    }
-    var ticks = 0;
-    var iv = setInterval(function(){ report(); if (++ticks > 14) clearInterval(iv); }, 300);
-    setTimeout(report, 120);
-  })();</script>`;
-
-  const srcDoc = `<!doctype html><html><head><base target="_blank" rel="noopener noreferrer" /><style>html,body{margin:0;padding:0;width:100%;height:auto!important;min-height:0!important;overflow:hidden!important;background:transparent;}#kf-ad-root{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;}#kf-ad-root>*{margin-left:auto;margin-right:auto;max-width:100%!important;}</style></head><body><div id="kf-ad-root">${sanitizedHtml}</div>${resizerScript}</body></html>`;
-
-  if (!hasVisibleContent) {
+  if (!frameSrc) {
     return null;
   }
-
-  const activeHeight = autoHeight || compact ? measuredHeight : reservedStartH;
 
   return (
     <div className="relative z-10 w-full overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
@@ -148,12 +171,12 @@ const AutoResizeAdFrame: React.FC<AutoResizeAdFrameProps> = ({
           {label}
         </span>
       </div>
-      <div className={`w-full overflow-hidden ${compact ? 'px-2 py-1' : 'p-2'}`}>
+      <div className={`flex w-full justify-center overflow-hidden ${compact ? 'px-2 py-1' : 'p-2'}`}>
         <iframe
           title={title}
-          sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+          sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin"
           scrolling="no"
-          srcDoc={srcDoc}
+          src={frameSrc}
           style={{ height: `${activeHeight}px`, maxHeight: `${maxAllowedH}px` }}
           className="block w-full overflow-hidden border-0 transition-[height] duration-150"
         />

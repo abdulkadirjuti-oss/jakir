@@ -1,20 +1,21 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { Language } from '../types';
 
 /**
  * ============================================================================
- * KITFLOW DESKTOP SIDEBAR AD PLACEMENT (160x600 WIDE SKYSCRAPER)
+ * KITFLOW ADSTERRA BANNER CODES (RENDERED VIA SAME-DOMAIN /ads/*.html FILES)
  * ============================================================================
- * Paste your Adsterra 160x600 Display Banner HTML/script snippet into the
- * two constants below.
+ * The live slots load dedicated static same-domain HTML pages:
+ *   - Left 160x600:  /ads/left-160x600.html  (public/ads/left-160x600.html)
+ *   - Right 160x600: /ads/right-160x600.html (public/ads/right-160x600.html)
+ *   - Top 728x90:    /ads/top-728x90.html    (public/ads/top-728x90.html)
+ *   - Top 320x50:    /ads/top-320x50.html    (public/ads/top-320x50.html)
  *
- * IMPORTANT:
- * - Recommended Adsterra unit size: Banner 160x600 (Wide Skyscraper).
- * - Do NOT paste Popunder, Social Bar, or full-page overlay scripts here;
- *   each slot renders strictly inside a fixed 160x600 sandboxed iframe so
- *   clicks on KitFlow buttons, navigation, and tools can never be hijacked.
- * - Leave empty ('') to show the clean labelled "SPONSORED / Ad space 160x600"
- *   placeholder box.
+ * Loading via same-domain `src="/ads/..."` with
+ * `sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin"`
+ * lets the Adsterra invoke scripts see the real kitflowstudio.vercel.app origin
+ * and referrer while keeping each banner strictly contained inside its box.
+ * Do NOT paste Popunder or Social Bar scripts into these slots.
  */
 export const LEFT_SIDEBAR_AD_CODE = `<script>
   atOptions = {
@@ -37,39 +38,18 @@ export const RIGHT_SIDEBAR_AD_CODE = `<script>
 </script>
 <script data-cfasync="false" src="https://bicea.org/22/26bee2e3f705270ec250bfa510cb6add"></script>`;
 
+const AD_SANDBOX_ATTRS =
+  'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin';
+
 interface SideAdColumnProps {
   side: 'left' | 'right';
   lang: Language;
 }
 
-function buildSkyscraperSrcDoc(rawHtml: string): string {
-  return `<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <base target="_blank" rel="noopener noreferrer" />
-    <style>
-      html, body {
-        margin: 0;
-        padding: 0;
-        width: 160px;
-        height: 600px;
-        overflow: hidden;
-        background: transparent;
-      }
-      img, iframe, ins {
-        max-width: 160px !important;
-        max-height: 600px !important;
-      }
-    </style>
-  </head>
-  <body>${rawHtml}</body>
-</html>`;
-}
-
 export const SideAdColumn: React.FC<SideAdColumnProps> = ({ side, lang }) => {
   const rawCode = (side === 'left' ? LEFT_SIDEBAR_AD_CODE : RIGHT_SIDEBAR_AD_CODE).trim();
   const hasRealBanner = rawCode.length > 0;
+  const adSrc = side === 'left' ? '/ads/left-160x600.html' : '/ads/right-160x600.html';
 
   const sideAriaLabel =
     lang === 'bn'
@@ -105,30 +85,16 @@ export const SideAdColumn: React.FC<SideAdColumnProps> = ({ side, lang }) => {
               <iframe
                 key={`side-ad-${side}`}
                 title={sideAriaLabel}
-                srcDoc={buildSkyscraperSrcDoc(rawCode)}
-                sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+                src={adSrc}
+                width={160}
+                height={600}
+                sandbox={AD_SANDBOX_ATTRS}
                 scrolling="no"
                 className="block h-[600px] w-[160px] overflow-hidden border-0 bg-transparent"
               />
             </div>
           ) : (
             <div className="flex h-[600px] w-[160px] flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/75 px-3 text-center dark:border-slate-800 dark:bg-slate-950/50">
-              <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500">
-                <svg
-                  viewBox="0 0 24 24"
-                  className="h-4 w-4"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="6" y="3" width="12" height="18" rx="2" />
-                  <path d="M9 7h6" />
-                  <path d="M9 11h6" />
-                </svg>
-              </div>
               <p className="text-[10px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
                 SPONSORED
               </p>
@@ -143,5 +109,55 @@ export const SideAdColumn: React.FC<SideAdColumnProps> = ({ side, lang }) => {
         </div>
       </div>
     </aside>
+  );
+};
+
+export const TopLeaderboardAd: React.FC<{ lang: Language }> = ({ lang }) => {
+  const [isDesktop, setIsDesktop] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    return window.matchMedia('(min-width: 768px)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const sync = () => setIsDesktop(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  const adSrc = isDesktop ? '/ads/top-728x90.html' : '/ads/top-320x50.html';
+  const width = isDesktop ? 728 : 320;
+  const height = isDesktop ? 90 : 50;
+  const ariaLabel =
+    lang === 'bn' ? 'শীর্ষ স্পনসরড ব্যানার' : 'Top sponsored leaderboard banner';
+
+  return (
+    <div className="relative z-10 w-full overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-3 py-1 dark:border-slate-800 dark:bg-slate-950/60">
+        <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:text-slate-500">
+          Sponsored
+        </span>
+      </div>
+      <div className="flex w-full justify-center overflow-hidden px-2 py-1.5">
+        <div
+          style={{ width: `${width}px`, height: `${height}px` }}
+          className="max-w-full overflow-hidden rounded-md bg-slate-50/60 dark:bg-slate-950/40"
+        >
+          <iframe
+            key={isDesktop ? 'top-728x90' : 'top-320x50'}
+            title={ariaLabel}
+            src={adSrc}
+            width={width}
+            height={height}
+            sandbox={AD_SANDBOX_ATTRS}
+            scrolling="no"
+            className="block max-w-full overflow-hidden border-0 bg-transparent"
+            style={{ width: `${width}px`, height: `${height}px` }}
+          />
+        </div>
+      </div>
+    </div>
   );
 };

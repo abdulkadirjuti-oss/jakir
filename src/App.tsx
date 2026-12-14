@@ -21,7 +21,7 @@ import {
 } from './components/UtilityWorkspace';
 import { SeoDirectorySection } from './components/SeoDirectorySection';
 import { AdZoneStack } from './components/AdSlotRenderer';
-import { SideAdColumn } from './components/SideAdColumns';
+import { SideAdColumn, TopLeaderboardAd } from './components/SideAdColumns';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import { GlobalAdScripts } from './components/GlobalAdScripts';
 import { LegalModal, type LegalDocType } from './components/LegalModal';
@@ -364,14 +364,9 @@ export default function App() {
         <SideAdColumn side="left" lang={lang} />
 
         <main id="top" className="min-w-0 max-w-7xl flex-1">
-          {/* Top Leaderboard Ad Stack (cleanly isolated, collapses to zero height if off) */}
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 xl:px-2 2xl:px-4 [&:not(:empty)]:pt-2.5 [&:not(:empty)]:pb-1">
-            <AdZoneStack
-              zone="top_leaderboard"
-              legacySlot={monetization.slots.top_leaderboard}
-              adUnits={adUnits}
-              compact
-            />
+          {/* Top Leaderboard Banner (same-domain static /ads/top-728x90.html & /ads/top-320x50.html) */}
+          <div className="mx-auto max-w-7xl px-4 pt-2.5 pb-1 sm:px-6 lg:px-8 xl:px-2 2xl:px-4">
+            <TopLeaderboardAd lang={lang} />
           </div>
 
         {/* High-Clarity Hero & Interactive Quick Tool Picker */}
