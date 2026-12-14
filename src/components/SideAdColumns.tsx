@@ -16,8 +16,26 @@ import type { Language } from '../types';
  * - Leave empty ('') to show the clean labelled "SPONSORED / Ad space 160x600"
  *   placeholder box.
  */
-export const LEFT_SIDEBAR_AD_CODE = '';
-export const RIGHT_SIDEBAR_AD_CODE = '';
+export const LEFT_SIDEBAR_AD_CODE = `<script>
+  atOptions = {
+    'key' : '26bee2e3f705270ec250bfa510cb6add',
+    'format' : 'iframe',
+    'height' : 600,
+    'width' : 160,
+    'params' : {}
+  };
+</script>
+<script data-cfasync="false" src="https://bicea.org/22/26bee2e3f705270ec250bfa510cb6add"></script>`;
+export const RIGHT_SIDEBAR_AD_CODE = `<script>
+  atOptions = {
+    'key' : '26bee2e3f705270ec250bfa510cb6add',
+    'format' : 'iframe',
+    'height' : 600,
+    'width' : 160,
+    'params' : {}
+  };
+</script>
+<script data-cfasync="false" src="https://bicea.org/22/26bee2e3f705270ec250bfa510cb6add"></script>`;
 
 interface SideAdColumnProps {
   side: 'left' | 'right';
@@ -38,9 +56,6 @@ function buildSkyscraperSrcDoc(rawHtml: string): string {
         height: 600px;
         overflow: hidden;
         background: transparent;
-        display: flex;
-        align-items: flex-start;
-        justify-content: center;
       }
       img, iframe, ins {
         max-width: 160px !important;
@@ -86,14 +101,16 @@ export const SideAdColumn: React.FC<SideAdColumnProps> = ({ side, lang }) => {
 
         <div className="overflow-hidden p-1.5">
           {hasRealBanner ? (
-            <iframe
-              title={sideAriaLabel}
-              srcDoc={buildSkyscraperSrcDoc(rawCode)}
-              sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-              scrolling="no"
-              loading="lazy"
-              className="block h-[600px] w-[160px] overflow-hidden border-0 bg-transparent"
-            />
+            <div className="relative h-[600px] w-[160px] overflow-hidden rounded-lg bg-slate-50/70 dark:bg-slate-950/50">
+              <iframe
+                key={`side-ad-${side}`}
+                title={sideAriaLabel}
+                srcDoc={buildSkyscraperSrcDoc(rawCode)}
+                sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+                scrolling="no"
+                className="block h-[600px] w-[160px] overflow-hidden border-0 bg-transparent"
+              />
+            </div>
           ) : (
             <div className="flex h-[600px] w-[160px] flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/75 px-3 text-center dark:border-slate-800 dark:bg-slate-950/50">
               <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500">
