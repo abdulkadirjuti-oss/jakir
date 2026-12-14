@@ -225,7 +225,7 @@ export const TextStudioTool: React.FC<TextStudioToolProps> = ({ lang, onRequestD
 
       {tab === 'editor' ? (
         <>
-          <div className="grid grid-cols-2 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50 sm:grid-cols-3 sm:divide-x sm:divide-y-0 lg:grid-cols-6 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950/60">
+          <div className="grid grid-cols-2 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50 sm:grid-cols-3 sm:divide-x sm:divide-y-0 @2xl:grid-cols-6 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950/60">
             <div className="px-3.5 py-2.5">
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {lang === 'bn' ? 'শব্দ (Words)' : 'Words'}

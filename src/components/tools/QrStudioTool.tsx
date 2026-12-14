@@ -561,9 +561,9 @@ export const QrStudioTool: React.FC<QrStudioToolProps> = ({ lang, onRequestDownl
       </div>
 
       {/* Main 2-Column Studio Grid */}
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 items-start gap-6 @2xl:grid-cols-12">
         {/* Left: Payload + Style Controls */}
-        <div className="space-y-5 lg:col-span-7">
+        <div className="space-y-5 @2xl:col-span-7">
           {/* Content Payload Fields */}
           <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
             <h3 className="mb-3 text-xs font-bold text-slate-900 dark:text-white">
@@ -1070,7 +1070,7 @@ export const QrStudioTool: React.FC<QrStudioToolProps> = ({ lang, onRequestDownl
         </div>
 
         {/* Right: Sticky Live Card Preview Stage */}
-        <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-slate-100/80 p-5 lg:sticky lg:top-6 lg:col-span-5 dark:border-slate-800 dark:bg-slate-950/70">
+        <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-slate-100/80 p-5 @2xl:sticky @2xl:top-6 @2xl:col-span-5 dark:border-slate-800 dark:bg-slate-950/70">
           <div className="mb-3 flex w-full items-center justify-between text-xs">
             <span className="font-semibold text-slate-700 dark:text-slate-300">
               {lang === 'bn' ? 'লাইভ ডিজাইন প্রিভিউ' : 'Live Card Preview'}

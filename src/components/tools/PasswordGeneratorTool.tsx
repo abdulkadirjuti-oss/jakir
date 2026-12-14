@@ -280,8 +280,8 @@ export const PasswordGeneratorTool: React.FC<PasswordGeneratorToolProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 lg:col-span-5 dark:border-slate-800 dark:bg-slate-950/60">
+      <div className="grid grid-cols-1 gap-5 @2xl:grid-cols-12">
+        <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 @2xl:col-span-5 dark:border-slate-800 dark:bg-slate-950/60">
           {mode === 'password' && (
             <>
               <div>
@@ -454,7 +454,7 @@ export const PasswordGeneratorTool: React.FC<PasswordGeneratorToolProps> = ({
           </div>
         </div>
 
-        <div className="space-y-3 lg:col-span-7">
+        <div className="space-y-3 @2xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-300">
               {lang === 'bn' ? 'তৈরিকৃত অপশনসমূহ' : 'Generated Cryptographic Options'}

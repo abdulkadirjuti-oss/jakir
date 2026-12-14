@@ -706,8 +706,8 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
       )}
 
       {mode === 'watermark' && (
-        <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4 sm:grid-cols-2 lg:grid-cols-5 dark:border-slate-800 dark:bg-slate-950/60">
-          <div className="lg:col-span-2">
+        <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4 sm:grid-cols-2 @2xl:grid-cols-5 dark:border-slate-800 dark:bg-slate-950/60">
+          <div className="@2xl:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
               {lang === 'bn' ? 'ওয়াটারমার্ক লেখা' : 'Watermark Text'}
             </label>

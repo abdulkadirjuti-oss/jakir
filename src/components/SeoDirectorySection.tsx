@@ -127,7 +127,7 @@ export const SeoDirectorySection: React.FC<SeoDirectorySectionProps> = ({
   ];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-10 px-4 pb-10 pt-4 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl space-y-10 px-4 pb-10 pt-4 sm:px-6 lg:px-8 xl:px-2 2xl:px-4">
       {/* Grouped All 10 Tools Directory */}
       <section id="all-tools" aria-label={lang === 'bn' ? 'বিভাগ অনুযায়ী সকল টুলস' : 'Tools by Category'}>
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">

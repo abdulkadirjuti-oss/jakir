@@ -527,8 +527,8 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
           {ageResult ? (
             <>
               {/* Hero Age Summary Banner + Next Birthday */}
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-                <div className="flex flex-col justify-between rounded-2xl bg-gradient-to-br from-slate-900 via-blue-950 to-blue-900 p-6 text-white shadow-sm lg:col-span-7">
+              <div className="grid grid-cols-1 gap-4 @2xl:grid-cols-12">
+                <div className="flex flex-col justify-between rounded-2xl bg-gradient-to-br from-slate-900 via-blue-950 to-blue-900 p-6 text-white shadow-sm @2xl:col-span-7">
                   <div>
                     <p className="text-xs font-medium text-blue-200">
                       {lang === 'bn' ? 'আপনার বর্তমান সঠিক বয়স' : 'Your Exact Chronological Age'}
@@ -592,7 +592,7 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
                 </div>
 
                 {/* Next Birthday + Job Eligibility Column */}
-                <div className="flex flex-col justify-between gap-4 lg:col-span-5">
+                <div className="flex flex-col justify-between gap-4 @2xl:col-span-5">
                   <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-950/50">
                     <div className="flex items-center justify-between">
                       <span className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
@@ -700,7 +700,7 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
               </div>
 
               {/* 6-Card Lifetime Stats */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 @2xl:grid-cols-6">
                 <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
                   <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
                     {lang === 'bn' ? 'মোট মাস' : 'Total Months'}

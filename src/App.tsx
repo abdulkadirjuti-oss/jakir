@@ -21,6 +21,7 @@ import {
 } from './components/UtilityWorkspace';
 import { SeoDirectorySection } from './components/SeoDirectorySection';
 import { AdZoneStack } from './components/AdSlotRenderer';
+import { SideAdColumn } from './components/SideAdColumns';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import { GlobalAdScripts } from './components/GlobalAdScripts';
 import { LegalModal, type LegalDocType } from './components/LegalModal';
@@ -255,7 +256,7 @@ export default function App() {
   const t = COPY[lang];
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 pb-14 text-slate-900 md:pb-0 dark:bg-[#080C14] dark:text-slate-100">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-slate-50 pb-14 text-slate-900 md:pb-0 dark:bg-[#080C14] dark:text-slate-100">
       {/* Clean 3-Zone Sticky Top Navigation Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur-md dark:border-slate-800/90 dark:bg-[#0B111E]/95">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
@@ -359,16 +360,19 @@ export default function App() {
         </div>
       </header>
 
-      <main id="top" className="flex-1">
-        {/* Top Leaderboard Ad Stack (cleanly isolated, collapses to zero height if off) */}
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 [&:not(:empty)]:pt-2.5 [&:not(:empty)]:pb-1">
-          <AdZoneStack
-            zone="top_leaderboard"
-            legacySlot={monetization.slots.top_leaderboard}
-            adUnits={adUnits}
-            compact
-          />
-        </div>
+      <div className="mx-auto flex w-full max-w-[1680px] flex-1 items-start justify-center gap-3 px-2.5 xl:gap-4 2xl:gap-6 2xl:px-6">
+        <SideAdColumn side="left" lang={lang} />
+
+        <main id="top" className="min-w-0 max-w-7xl flex-1">
+          {/* Top Leaderboard Ad Stack (cleanly isolated, collapses to zero height if off) */}
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 xl:px-2 2xl:px-4 [&:not(:empty)]:pt-2.5 [&:not(:empty)]:pb-1">
+            <AdZoneStack
+              zone="top_leaderboard"
+              legacySlot={monetization.slots.top_leaderboard}
+              adUnits={adUnits}
+              compact
+            />
+          </div>
 
         {/* High-Clarity Hero & Interactive Quick Tool Picker */}
         <HeroSection
@@ -402,15 +406,18 @@ export default function App() {
           onSelectTool={openTool}
         />
 
-        {/* Footer Rectangle Ad Stack */}
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 [&:not(:empty)]:py-6">
-          <AdZoneStack
-            zone="footer_rectangle"
-            legacySlot={monetization.slots.footer_rectangle}
-            adUnits={adUnits}
-          />
-        </div>
-      </main>
+          {/* Footer Rectangle Ad Stack */}
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 xl:px-2 2xl:px-4 [&:not(:empty)]:py-6">
+            <AdZoneStack
+              zone="footer_rectangle"
+              legacySlot={monetization.slots.footer_rectangle}
+              adUnits={adUnits}
+            />
+          </div>
+        </main>
+
+        <SideAdColumn side="right" lang={lang} />
+      </div>
 
       {/* Structured, Readable Professional Footer */}
       <footer className="border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0B111E]">

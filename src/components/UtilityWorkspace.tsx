@@ -533,7 +533,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
     <section
       id="workspace"
       aria-label={lang === 'bn' ? 'সক্রিয় ইউটিলিটি ওয়ার্কবেঞ্চ' : 'Active Utility Workbench'}
-      className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8"
+      className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 xl:px-2 2xl:px-4"
     >
       {/* Unified Tool Header & Controls */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900">
@@ -649,9 +649,15 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
       )}
 
       {/* Unified Desktop Sidebar Menu + Active Workbench */}
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+      <div
+        className={`grid grid-cols-1 items-start gap-5 ${
+          desktopSidebarOpen
+            ? 'lg:grid-cols-[224px_minmax(0,1fr)] xl:grid-cols-[204px_minmax(0,1fr)] 2xl:grid-cols-[248px_minmax(0,1fr)]'
+            : ''
+        }`}
+      >
         {desktopSidebarOpen && (
-          <div className="hidden space-y-5 lg:col-span-3 lg:block">
+          <div className="hidden space-y-5 lg:block">
             <aside className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900">
               <button
                 type="button"
@@ -682,7 +688,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
         )}
 
         {/* Active Tool Canvas */}
-        <div className={`min-w-0 space-y-5 ${desktopSidebarOpen ? 'lg:col-span-9' : 'lg:col-span-12'}`}>
+        <div className="min-w-0 space-y-5">
           <AdZoneStack
             zone="tool_top_banner"
             legacySlot={monetization.slots.tool_top_banner}
@@ -692,7 +698,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
 
           <div
             key={activeTool}
-            className="kit-reveal rounded-2xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-7 dark:border-slate-800 dark:bg-slate-900"
+            className="@container kit-reveal rounded-2xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 2xl:p-7 dark:border-slate-800 dark:bg-slate-900"
           >
             {renderActiveTool()}
           </div>

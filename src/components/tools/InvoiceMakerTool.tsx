@@ -528,8 +528,8 @@ export const InvoiceMakerTool: React.FC<InvoiceMakerToolProps> = ({ lang, onRequ
       </div>
 
       {/* Main Split: Left Editor + Right Live A4 Preview */}
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
-        <div className="space-y-5 xl:col-span-7">
+      <div className="grid grid-cols-1 items-start gap-6 @2xl:grid-cols-12">
+        <div className="space-y-5 @2xl:col-span-7">
           {/* Template + Logo + Color Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
             <div className="inline-flex rounded-lg bg-slate-200/70 p-0.5 dark:bg-slate-800">
@@ -852,7 +852,7 @@ export const InvoiceMakerTool: React.FC<InvoiceMakerToolProps> = ({ lang, onRequ
         </div>
 
         {/* Right Sticky Live A4 Preview + Download Panel */}
-        <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-100/80 p-4 xl:sticky xl:top-6 xl:col-span-5 dark:border-slate-800 dark:bg-slate-950/70">
+        <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-100/80 p-4 @2xl:sticky @2xl:top-6 @2xl:col-span-5 dark:border-slate-800 dark:bg-slate-950/70">
           <div className="flex items-center justify-between text-xs">
             <span className="font-bold text-slate-800 dark:text-slate-200">
               {lang === 'bn' ? 'লাইভ A4 বিল প্রিভিউ' : 'Live A4 Preview'}

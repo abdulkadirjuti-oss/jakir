@@ -60,7 +60,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       aria-label={lang === 'bn' ? 'KitFlow পরিচিতি ও টুল পিকার' : 'KitFlow Overview & Tool Picker'}
       className="border-b border-slate-200/80 bg-white dark:border-slate-800/80 dark:bg-[#0B111E]"
     >
-      <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 sm:py-9 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 sm:py-9 lg:px-8 xl:px-2 2xl:px-4">
         <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-12 lg:gap-8">
           {/* Left Editorial Pitch + Actions */}
           <div className="lg:col-span-6">

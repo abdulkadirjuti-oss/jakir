@@ -1755,9 +1755,9 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
 
       {/* MODE 1: PHOTOSHOP-GRADE WORKSPACE */}
       {items.length > 0 && workspaceMode === 'editor' && (
-        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
+        <div className="grid grid-cols-1 items-start gap-5 @2xl:grid-cols-12">
           {/* Left + Center: Studio Tool Bar + Vertical Tool Rail + Interactive Canvas */}
-          <div className="space-y-3.5 xl:col-span-7">
+          <div className="space-y-3.5 @2xl:col-span-7">
             {/* Top Canvas Action Bar: Undo / Redo / Split / Guide / Checker / Reset */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/90 px-2.5 py-2 dark:border-slate-800 dark:bg-slate-950/80">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -2239,7 +2239,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
           </div>
 
           {/* Right: Photoshop Inspector Dock */}
-          <div className="space-y-3.5 rounded-2xl border border-slate-200 bg-slate-50/85 p-3.5 xl:col-span-5 dark:border-slate-800 dark:bg-slate-950/70">
+          <div className="space-y-3.5 rounded-2xl border border-slate-200 bg-slate-50/85 p-3.5 @2xl:col-span-5 dark:border-slate-800 dark:bg-slate-950/70">
             {/* Live Histogram at top of Inspector */}
             <HistogramWidget histogram={activeItem?.output?.histogram} lang={lang} />
 
@@ -3190,9 +3190,9 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
 
       {/* MODE 2: INTERACTIVE A4 & LAB PRINT SHEET DESIGNER + DIRECT PRINT */}
       {items.length > 0 && workspaceMode === 'print-sheet' && (
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        <div className="grid grid-cols-1 items-start gap-6 @2xl:grid-cols-12">
           {/* Left: Sheet Configuration */}
-          <div className="space-y-5 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 lg:col-span-5 dark:border-slate-800 dark:bg-slate-950/50">
+          <div className="space-y-5 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 @2xl:col-span-5 dark:border-slate-800 dark:bg-slate-950/50">
             <div>
               <label className="block text-xs font-bold text-slate-800 dark:text-slate-200">
                 {lang === 'bn' ? 'প্রিন্ট পেপার সাইজ (Paper Format)' : 'Print Paper Size'}
@@ -3403,7 +3403,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
           </div>
 
           {/* Right: Real-Time A4 Print Sheet Preview & Direct Print Controls */}
-          <div className="space-y-4 lg:col-span-7">
+          <div className="space-y-4 @2xl:col-span-7">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="font-semibold text-slate-700 dark:text-slate-300">
                 {sheetOutput ? (
