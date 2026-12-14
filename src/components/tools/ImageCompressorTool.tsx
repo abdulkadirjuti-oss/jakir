@@ -1622,13 +1622,13 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-950">
+        <div className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-950">
           <button
             type="button"
             onClick={() => setWorkspaceMode('editor')}
             className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               workspaceMode === 'editor'
-                ? 'bg-indigo-600 text-white shadow-2xs'
+                ? 'bg-blue-600 text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
             }`}
           >
@@ -1640,7 +1640,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
             onClick={() => setWorkspaceMode('print-sheet')}
             className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               workspaceMode === 'print-sheet'
-                ? 'bg-indigo-600 text-white shadow-2xs'
+                ? 'bg-blue-600 text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
             }`}
           >
@@ -1652,8 +1652,8 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
 
       {/* Empty State Dropzone */}
       {items.length === 0 && (
-        <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-indigo-200 bg-indigo-50/30 px-6 py-14 text-center transition-colors hover:border-indigo-500 hover:bg-indigo-50/60 dark:border-slate-700 dark:bg-slate-950/50 dark:hover:border-indigo-500">
-          <Upload className="h-10 w-10 text-indigo-600 dark:text-indigo-400" />
+        <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 px-6 py-14 text-center transition-colors hover:border-blue-600 hover:bg-blue-50/40 dark:border-slate-700 dark:bg-slate-950/50 dark:hover:border-blue-500">
+          <Upload className="h-10 w-10 text-blue-600 dark:text-blue-400" />
           <p className="mt-3 text-base font-bold text-slate-900 dark:text-white">
             {lang === 'bn'
               ? 'ফটোশপ স্টুডিওতে ছবি আপলোড করুন'
@@ -1689,7 +1689,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   onClick={() => setSelectedId(item.id)}
                   className={`group relative flex cursor-pointer items-center gap-2 rounded-lg border px-2 py-1 text-xs font-medium transition-colors ${
                     isSel
-                      ? 'border-indigo-500 bg-white text-indigo-900 shadow-2xs dark:border-indigo-500 dark:bg-slate-900 dark:text-indigo-200'
+                      ? 'border-blue-600 bg-white text-blue-900 shadow-2xs dark:border-blue-500 dark:bg-slate-900 dark:text-blue-200'
                       : 'border-slate-200 bg-white/70 text-slate-700 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300'
                   }`}
                 >
@@ -1718,7 +1718,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
               );
             })}
 
-            <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-dashed border-indigo-300 bg-indigo-50/60 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300">
+            <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-dashed border-blue-300 bg-blue-50/60 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
               <Plus className="h-3.5 w-3.5" />
               <span>{lang === 'bn' ? 'আরও ছবি' : 'Add'}</span>
               <input
@@ -1789,7 +1789,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   onClick={() => setSplitCompare((s) => !s)}
                   className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
                     splitCompare
-                      ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'
+                      ? 'border-blue-600 bg-blue-50 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
                       : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
                   }`}
                 >
@@ -1801,7 +1801,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   onClick={() => setShowHeadGuide((g) => !g)}
                   className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
                     showHeadGuide
-                      ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'
+                      ? 'border-blue-600 bg-blue-50 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
                       : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
                   }`}
                 >
@@ -1813,7 +1813,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   onClick={() => setCheckerBg((c) => !c)}
                   className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
                     checkerBg
-                      ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'
+                      ? 'border-blue-600 bg-blue-50 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
                       : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
                   }`}
                 >
@@ -1835,14 +1835,14 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
             {/* Photoshop Rail + Darkroom Canvas Viewport */}
             <div className="flex flex-col gap-3 sm:flex-row">
               {/* Vertical Photoshop Tool Rail */}
-              <div className="flex flex-row items-center justify-between gap-1.5 rounded-xl border border-slate-200 bg-slate-900 p-1.5 sm:w-14 sm:flex-col sm:justify-start dark:border-slate-800">
+              <div className="flex flex-wrap items-center justify-start gap-1.5 rounded-xl border border-slate-200 bg-slate-900 p-1.5 sm:w-14 sm:flex-col dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setActiveTool('move')}
                   title={lang === 'bn' ? 'মুভ ও ক্রপ (Drag Pan)' : 'Move / Pan Tool'}
                   className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
                     activeTool === 'move'
-                      ? 'bg-indigo-600 text-white shadow-sm'
+                      ? 'bg-blue-600 text-white shadow-sm'
                       : 'text-slate-400 hover:bg-slate-800 hover:text-white'
                   }`}
                 >
@@ -1857,7 +1857,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                     handleRunAiCutout();
                   }}
                   title={lang === 'bn' ? 'AI দিয়ে ব্যাকগ্রাউন্ড রিমুভ' : 'AI Magic Cutout (Gemini)'}
-                  className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600/80 to-indigo-600/80 text-white transition-all hover:from-violet-500 hover:to-indigo-500 disabled:opacity-50"
+                  className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-600 text-white transition-colors hover:bg-blue-500 disabled:opacity-50"
                 >
                   {aiBusy ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -1973,8 +1973,8 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
               {/* Main Darkroom Canvas Stage */}
               <div className="flex-1 space-y-2.5">
                 {activeTool !== 'move' && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs dark:border-indigo-900/50 dark:bg-indigo-950/40">
-                    <span className="font-semibold text-indigo-900 dark:text-indigo-200">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-1.5 text-xs dark:border-blue-900/50 dark:bg-blue-950/40">
+                    <span className="font-semibold text-blue-900 dark:text-blue-200">
                       {activeTool === 'magic-erase'
                         ? lang === 'bn'
                           ? 'ম্যাজিক ওয়ান্ড সক্রিয়: যে অংশ বাদ দিতে চান সেখানে ১ ক্লিক করুন'
@@ -2000,7 +2000,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                       <button
                         type="button"
                         onClick={() => setActiveTool('move')}
-                        className="rounded-md bg-indigo-600 px-2 py-0.5 text-[11px] font-semibold text-white"
+                        className="rounded-md bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white"
                       >
                         {lang === 'bn' ? 'সম্পন্ন' : 'Done'}
                       </button>
@@ -2047,7 +2047,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
 
                       {splitCompare && (
                         <div
-                          className="pointer-events-none absolute inset-y-0 w-0.5 bg-indigo-500 shadow-sm"
+                          className="pointer-events-none absolute inset-y-0 w-0.5 bg-blue-500 shadow-sm"
                           style={{ left: `${splitPos}%` }}
                         />
                       )}
@@ -2071,7 +2071,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                             rx="48"
                             ry="62"
                             fill="none"
-                            stroke="#4F46E5"
+                            stroke="#2563EB"
                             strokeWidth="1.4"
                             strokeDasharray="4 3"
                           />
@@ -2080,14 +2080,14 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                             y1="88"
                             x2="172"
                             y2="88"
-                            stroke="#4F46E5"
+                            stroke="#2563EB"
                             strokeWidth="0.9"
                             strokeDasharray="3 3"
                           />
                           <path
                             d="M 35 235 C 45 182, 155 182, 165 235"
                             fill="none"
-                            stroke="#4F46E5"
+                            stroke="#2563EB"
                             strokeWidth="1.2"
                             strokeDasharray="4 3"
                           />
@@ -2100,7 +2100,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                           : `${activeItem.output.originalWidth}×${activeItem.output.originalHeight}`}
                         {activeItem && aiLabels[activeItem.id] ? ` · AI: ${aiLabels[activeItem.id]}` : ''}
                       </span>
-                      <span className="pointer-events-none absolute right-3 top-3 rounded-md bg-indigo-600/90 px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
+                      <span className="pointer-events-none absolute right-3 top-3 rounded-md bg-blue-600/95 px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
                         {activeItem.output.width}×{activeItem.output.height} ·{' '}
                         {formatBytes(activeItem.output.compressedSize)}
                       </span>
@@ -2135,9 +2135,9 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                       value={splitPos}
                       onChange={(e) => setSplitPos(Number(e.target.value))}
                       aria-label="Before and after split slider"
-                      className="flex-1 accent-indigo-600"
+                      className="flex-1 accent-blue-600"
                     />
-                    <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+                    <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
                       {lang === 'bn' ? 'এডিটেড' : 'After'}
                     </span>
                   </div>
@@ -2148,7 +2148,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   <div>
                     <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
                       <span className="inline-flex items-center gap-1">
-                        <ZoomIn className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                        <ZoomIn className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                         <span>{lang === 'bn' ? 'জুম (Scale)' : 'Canvas Zoom'}</span>
                       </span>
                       <span className="font-mono tabular-nums">{zoom.toFixed(2)}×</span>
@@ -2168,7 +2168,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                         pushHistory();
                         runCompression(items, { zoom });
                       }}
-                      className="mt-1.5 w-full accent-indigo-600"
+                      className="mt-1.5 w-full accent-blue-600"
                     />
                   </div>
 
@@ -2194,7 +2194,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                         pushHistory();
                         runCompression(items, { fineAngle });
                       }}
-                      className="mt-1.5 w-full accent-indigo-600"
+                      className="mt-1.5 w-full accent-blue-600"
                     />
                   </div>
                 </div>
@@ -2213,7 +2213,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                           `${out.width}×${out.height} · ${formatBytes(out.compressedSize)}`
                         );
                       }}
-                      className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:from-indigo-700 hover:to-blue-700"
+                      className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-700"
                     >
                       <Download className="h-4 w-4" />
                       <span>
@@ -2228,7 +2228,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                     type="button"
                     disabled={readyItems.length === 0}
                     onClick={() => setWorkspaceMode('print-sheet')}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-900 transition-colors hover:bg-blue-100 disabled:opacity-50 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200"
                   >
                     <Printer className="h-4 w-4" />
                     <span>{lang === 'bn' ? 'A4 পেজে সাজিয়ে প্রিন্ট →' : 'Arrange on A4 & Print →'}</span>
@@ -2282,7 +2282,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                     onClick={() => setDockTab(tab.id)}
                     className={`flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-semibold transition-colors ${
                       active
-                        ? 'bg-indigo-600 text-white'
+                        ? 'bg-blue-600 text-white'
                         : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                     }`}
                   >
@@ -2310,7 +2310,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                           onClick={() => applyColorLook(look)}
                           className={`flex flex-col items-center gap-1 rounded-lg border p-1.5 text-center transition-colors ${
                             active
-                              ? 'border-indigo-600 bg-indigo-50 text-indigo-900 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-200'
+                              ? 'border-blue-600 bg-blue-50 text-blue-900 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-200'
                               : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
                           }`}
                         >
@@ -2449,7 +2449,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                           pushHistory();
                           runCompression(items, { [s.key]: s.val });
                         }}
-                        className="mt-1 w-full accent-indigo-600"
+                        className="mt-1 w-full accent-blue-600"
                       />
                     </div>
                   ))}
@@ -2476,7 +2476,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                         pushHistory();
                         runCompression(items, { vignette });
                       }}
-                      className="mt-1 w-full accent-indigo-600"
+                      className="mt-1 w-full accent-blue-600"
                     />
                   </div>
                   <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
@@ -2488,7 +2488,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                         setGrayscale(e.target.checked);
                         runCompression(items, { grayscale: e.target.checked });
                       }}
-                      className="h-3.5 w-3.5 accent-indigo-600"
+                      className="h-3.5 w-3.5 accent-blue-600"
                     />
                     <span>{lang === 'bn' ? 'B&W' : 'B&W'}</span>
                   </label>
@@ -2500,7 +2500,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
             {dockTab === 'cutout' && (
               <div className="space-y-3.5">
                 {/* Primary AI Cutout Action */}
-                <div className="rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50 via-white to-violet-50 p-3 dark:border-indigo-900/50 dark:from-indigo-950/50 dark:via-slate-900 dark:to-violet-950/40">
+                <div className="rounded-xl border border-blue-200/80 bg-blue-50/40 p-3 dark:border-blue-900/50 dark:bg-blue-950/30">
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="text-xs font-bold text-slate-900 dark:text-white">
@@ -2521,7 +2521,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                       type="button"
                       disabled={aiBusy || !activeItem}
                       onClick={() => handleRunAiCutout(undefined, 'fast')}
-                      className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3 py-2 text-xs font-semibold text-white shadow-xs hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60"
+                      className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 disabled:opacity-60"
                     >
                       {aiBusy ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -2552,7 +2552,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                           ? 'জটিল কোঁকড়ানো চুল বা আউটডোর ছবির জন্য গভীর নিউরাল আল্ট্রা এইচডি মোড'
                           : 'Deep neural Ultra HD matting for complex curly hair or busy scenes'
                       }
-                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-indigo-300 bg-white px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-60 dark:border-indigo-700 dark:bg-slate-900 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-blue-300 bg-white px-3 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-60 dark:border-blue-700 dark:bg-slate-900 dark:text-blue-300 dark:hover:bg-blue-950/60"
                     >
                       <span>{lang === 'bn' ? 'HD হেয়ার মোড' : 'Ultra HD'}</span>
                     </button>
@@ -2646,7 +2646,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                         max={70}
                         value={brushSize}
                         onChange={(e) => setBrushSize(Number(e.target.value))}
-                        className="mt-1 w-full accent-indigo-600"
+                        className="mt-1 w-full accent-blue-600"
                       />
                     </div>
                     <div>
@@ -2680,7 +2680,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                           scheduleReprocess({ maskFeather: v });
                         }}
                         onMouseUp={() => runCompression(items, { maskFeather })}
-                        className="mt-1 w-full accent-indigo-600"
+                        className="mt-1 w-full accent-blue-600"
                       />
                     </div>
                     <div>
@@ -2700,7 +2700,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                           scheduleReprocess({ maskShrink: v });
                         }}
                         onMouseUp={() => runCompression(items, { maskShrink })}
-                        className="mt-1 w-full accent-indigo-600"
+                        className="mt-1 w-full accent-blue-600"
                       />
                     </div>
                   </div>
@@ -2727,7 +2727,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                         pushHistory();
                         runCompression(items, { decontaminate });
                       }}
-                      className="mt-1 w-full accent-indigo-600"
+                      className="mt-1 w-full accent-blue-600"
                     />
                   </div>
                 </div>
@@ -2747,7 +2747,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                       }}
                       className={`min-h-[38px] rounded-lg border px-2.5 text-xs font-semibold ${
                         backdropMode === 'original'
-                          ? 'border-indigo-600 bg-indigo-50 text-indigo-900 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-200'
+                          ? 'border-blue-600 bg-blue-50 text-blue-900 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-200'
                           : 'border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
                       }`}
                     >
@@ -2766,7 +2766,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                       }}
                       className={`min-h-[38px] rounded-lg border px-2.5 text-xs font-semibold ${
                         backdropMode === 'transparent'
-                          ? 'border-indigo-600 bg-indigo-50 text-indigo-900 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-200'
+                          ? 'border-blue-600 bg-blue-50 text-blue-900 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-200'
                           : 'border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
                       }`}
                     >
@@ -2790,7 +2790,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                           }}
                           className={`flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2 text-[11px] font-semibold ${
                             active
-                              ? 'border-indigo-600 bg-indigo-50 text-indigo-900 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-200'
+                              ? 'border-blue-600 bg-blue-50 text-blue-900 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-200'
                               : 'border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
                           }`}
                         >
@@ -2857,7 +2857,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                             }}
                             className={`flex min-h-[36px] items-center gap-2 rounded-lg border px-2 text-left text-[11px] font-semibold ${
                               active
-                                ? 'border-indigo-600 bg-indigo-50 text-indigo-900 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-200'
+                                ? 'border-blue-600 bg-blue-50 text-blue-900 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-200'
                                 : 'border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
                             }`}
                           >
@@ -2935,7 +2935,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                           pushHistory();
                           runCompression(items, { customW, customH });
                         }}
-                        className="h-9 w-full rounded-lg bg-indigo-600 text-xs font-semibold text-white hover:bg-indigo-700"
+                        className="h-9 w-full rounded-lg bg-blue-600 text-xs font-semibold text-white hover:bg-blue-700"
                       >
                         {lang === 'bn' ? 'প্রয়োগ' : 'Apply'}
                       </button>
@@ -2958,7 +2958,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                         }}
                         className={`rounded-md text-xs font-semibold ${
                           fitMode === 'cover'
-                            ? 'bg-indigo-600 text-white'
+                            ? 'bg-blue-600 text-white'
                             : 'text-slate-600 dark:text-slate-300'
                         }`}
                       >
@@ -2973,7 +2973,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                         }}
                         className={`rounded-md text-xs font-semibold ${
                           fitMode === 'contain'
-                            ? 'bg-indigo-600 text-white'
+                            ? 'bg-blue-600 text-white'
                             : 'text-slate-600 dark:text-slate-300'
                         }`}
                       >
@@ -3019,7 +3019,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                         pushHistory();
                         runCompression(items, { quality });
                       }}
-                      className="mt-2 w-full accent-indigo-600"
+                      className="mt-2 w-full accent-blue-600"
                     />
                   </div>
                   <div>
@@ -3042,7 +3042,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                           pushHistory();
                           runCompression(items, { targetKb });
                         }}
-                        className="h-9 shrink-0 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700"
+                        className="h-9 shrink-0 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700"
                       >
                         {lang === 'bn' ? 'সেট' : 'Set'}
                       </button>
@@ -3072,7 +3072,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                         pushHistory();
                         runCompression(items, { borderPx });
                       }}
-                      className="mt-1.5 w-full accent-indigo-600"
+                      className="mt-1.5 w-full accent-blue-600"
                     />
                   </div>
                   <input
@@ -3101,7 +3101,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   <button
                     type="button"
                     onClick={() => runCompression(items)}
-                    className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                    className="text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
                   >
                     {lang === 'bn' ? 'সবগুলো আপডেট করুন' : 'Sync All Photos'}
                   </button>
@@ -3117,7 +3117,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                         onClick={() => setSelectedId(item.id)}
                         className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border p-2 transition-colors ${
                           isSel
-                            ? 'border-indigo-500 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/50'
+                            ? 'border-blue-600 bg-blue-50/70 dark:border-blue-500 dark:bg-blue-950/50'
                             : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
                         }`}
                       >
@@ -3161,7 +3161,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                                 );
                               }}
                               title="Download this photo"
-                              className="rounded-lg p-1.5 text-slate-500 hover:bg-indigo-100 hover:text-indigo-700 dark:hover:bg-slate-800"
+                              className="rounded-lg p-1.5 text-slate-500 hover:bg-blue-100 hover:text-blue-700 dark:hover:bg-slate-800"
                             >
                               <Download className="h-3.5 w-3.5" />
                             </button>
@@ -3278,7 +3278,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   type="checkbox"
                   checked={mixBatchOnSheet}
                   onChange={(e) => setMixBatchOnSheet(e.target.checked)}
-                  className="h-4 w-4 accent-indigo-600"
+                  className="h-4 w-4 accent-blue-600"
                 />
               </label>
             )}
@@ -3287,7 +3287,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
               <div>
                 <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
                   <span>{lang === 'bn' ? 'ছবির কপি সংখ্যা' : 'Number of Copies on Sheet'}</span>
-                  <span className="font-mono tabular-nums text-indigo-700 dark:text-indigo-400">
+                  <span className="font-mono tabular-nums text-blue-700 dark:text-blue-400">
                     {singleCopies} {lang === 'bn' ? 'কপি' : 'copies'}
                   </span>
                 </div>
@@ -3299,7 +3299,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                       onClick={() => setSingleCopies(cnt)}
                       className={`min-h-[36px] rounded-lg border text-xs font-mono font-semibold transition-colors ${
                         singleCopies === cnt
-                          ? 'border-indigo-600 bg-indigo-600 text-white'
+                          ? 'border-blue-600 bg-blue-600 text-white'
                           : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
                       }`}
                     >
@@ -3360,7 +3360,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   step={1}
                   value={sheetGapMm}
                   onChange={(e) => setSheetGapMm(Number(e.target.value))}
-                  className="mt-1.5 w-full accent-indigo-600"
+                  className="mt-1.5 w-full accent-blue-600"
                 />
               </div>
               <div>
@@ -3375,7 +3375,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   step={1}
                   value={sheetMarginMm}
                   onChange={(e) => setSheetMarginMm(Number(e.target.value))}
-                  className="mt-1.5 w-full accent-indigo-600"
+                  className="mt-1.5 w-full accent-blue-600"
                 />
               </div>
             </div>
@@ -3386,7 +3386,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   type="checkbox"
                   checked={cutGuides}
                   onChange={(e) => setCutGuides(e.target.checked)}
-                  className="h-4 w-4 accent-indigo-600"
+                  className="h-4 w-4 accent-blue-600"
                 />
                 <span>{lang === 'bn' ? 'কাটিং গাইড লাইন' : 'Cut Lines'}</span>
               </label>
@@ -3395,7 +3395,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   type="checkbox"
                   checked={photoBorderOnSheet}
                   onChange={(e) => setPhotoBorderOnSheet(e.target.checked)}
-                  className="h-4 w-4 accent-indigo-600"
+                  className="h-4 w-4 accent-blue-600"
                 />
                 <span>{lang === 'bn' ? 'সাদা বর্ডার' : 'White Frame'}</span>
               </label>
@@ -3410,7 +3410,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   <span className="font-mono tabular-nums">
                     {sheetOutput.cols}×{sheetOutput.rows}{' '}
                     {lang === 'bn' ? 'গ্রিড' : 'Grid'} ·{' '}
-                    <strong className="text-indigo-700 dark:text-indigo-400">
+                    <strong className="text-blue-700 dark:text-blue-400">
                       {sheetOutput.placedCount} / {sheetOutput.maxCapacity}{' '}
                       {lang === 'bn' ? 'ছবি সেট হয়েছে' : 'Photos Placed'}
                     </strong>{' '}
@@ -3424,7 +3424,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
               <button
                 type="button"
                 onClick={() => setWorkspaceMode('editor')}
-                className="text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-400"
+                className="text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
               >
                 ← {lang === 'bn' ? 'এডিটরে ফিরে যান' : 'Back to Photo Editor'}
               </button>
@@ -3438,7 +3438,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   className="max-h-[440px] w-auto rounded border border-slate-300 bg-white shadow-md dark:border-slate-700"
                 />
               ) : (
-                <Loader2 className="h-7 w-7 animate-spin text-indigo-600" />
+                <Loader2 className="h-7 w-7 animate-spin text-blue-600" />
               )}
               {sheetBusy && (
                 <span className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-md bg-slate-950/80 px-2.5 py-1 text-[11px] font-semibold text-white">
@@ -3459,7 +3459,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                 type="button"
                 disabled={!sheetOutput || sheetBusy}
                 onClick={handleDirectPrintOut}
-                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:from-indigo-700 hover:to-blue-700 disabled:opacity-50"
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 disabled:opacity-50"
               >
                 <Printer className="h-4 w-4" />
                 <span>{lang === 'bn' ? 'সরাসরি প্রিন্ট আউট' : 'Direct Print Out'}</span>
@@ -3469,7 +3469,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                 type="button"
                 disabled={!sheetOutput || sheetBusy}
                 onClick={handleDownloadSheetPdf}
-                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200"
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-900 transition-colors hover:bg-blue-100 disabled:opacity-50 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200"
               >
                 <FileText className="h-4 w-4" />
                 <span>{lang === 'bn' ? 'প্রিন্ট PDF সেভ' : 'Save Print PDF'}</span>

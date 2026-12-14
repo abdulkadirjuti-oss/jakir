@@ -549,7 +549,7 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
             </p>
           </div>
 
-          <div className="inline-flex flex-wrap gap-1 rounded-xl bg-violet-50 p-1 dark:bg-slate-800">
+          <div className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
             {(
               [
                 { id: 'img2pdf', label: lang === 'bn' ? 'ছবি → PDF' : 'Images → PDF' },
@@ -566,7 +566,7 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
                 onClick={() => switchMode(tab.id)}
                 className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                   mode === tab.id
-                    ? 'bg-violet-600 text-white shadow-xs dark:bg-violet-500'
+                    ? 'bg-blue-600 text-white shadow-xs'
                     : 'text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                 }`}
               >
@@ -611,7 +611,7 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
                   step={6}
                   value={marginPt}
                   onChange={(e) => setMarginPt(Number(e.target.value))}
-                  className="mt-2.5 w-full accent-violet-600"
+                  className="mt-2.5 w-full accent-blue-600"
                 />
               </div>
 
@@ -659,7 +659,7 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
               step={5}
               value={imgQuality}
               onChange={(e) => setImgQuality(Number(e.target.value))}
-              className="mt-2.5 w-full accent-violet-600"
+              className="mt-2.5 w-full accent-blue-600"
             />
           </div>
         </div>
@@ -671,7 +671,7 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
             type="checkbox"
             checked={addPageNumbers}
             onChange={(e) => setAddPageNumbers(e.target.checked)}
-            className="h-4 w-4 accent-violet-600"
+            className="h-4 w-4 accent-blue-600"
           />
           <span>
             {lang === 'bn'
@@ -741,7 +741,7 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
                 onClick={() => setWmTiled((t) => !t)}
                 className={`h-10 rounded-lg border px-2.5 text-xs font-semibold ${
                   wmTiled
-                    ? 'border-violet-600 bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300'
+                    ? 'border-blue-600 bg-blue-50 text-blue-800 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
                     : 'border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
                 }`}
               >
@@ -760,7 +760,7 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
               max={65}
               value={wmOpacity}
               onChange={(e) => setWmOpacity(Number(e.target.value))}
-              className="mt-2.5 w-full accent-violet-600"
+              className="mt-2.5 w-full accent-blue-600"
             />
           </div>
           <div>
@@ -774,14 +774,14 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
               max={76}
               value={wmSize}
               onChange={(e) => setWmSize(Number(e.target.value))}
-              className="mt-2.5 w-full accent-violet-600"
+              className="mt-2.5 w-full accent-blue-600"
             />
           </div>
         </div>
       )}
 
-      <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-violet-300 bg-violet-50/40 px-6 py-8 text-center transition-colors hover:border-violet-600 hover:bg-violet-50/70 dark:border-slate-700 dark:bg-slate-950/50 dark:hover:border-violet-500">
-        <Upload className="h-7 w-7 text-violet-600 dark:text-violet-400" />
+      <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 px-6 py-8 text-center transition-colors hover:border-blue-600 hover:bg-blue-50/40 dark:border-slate-700 dark:bg-slate-950/60 dark:hover:border-blue-500">
+        <Upload className="h-7 w-7 text-blue-600 dark:text-blue-400" />
         <p className="mt-2.5 text-sm font-semibold text-slate-900 dark:text-white">
           {mode === 'img2pdf'
             ? lang === 'bn'
@@ -876,7 +876,7 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
             type="button"
             disabled={busy}
             onClick={handleImgToPdf}
-            className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:from-violet-700 hover:to-indigo-700 disabled:opacity-60"
+            className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 disabled:opacity-60"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             <span>
@@ -902,7 +902,7 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
                 className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/60"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <FileText className="h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" />
+                  <FileText className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-slate-900 dark:text-white">
                       {idx + 1}. {f.name}
@@ -964,7 +964,7 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
           )}
 
           {mode === 'organize' && pageOrder.length > 0 && (
-            <div className="space-y-2.5 rounded-xl border border-violet-200 bg-violet-50/40 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+            <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-950/60">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-900 dark:text-white">
                   {lang === 'bn'
@@ -976,12 +976,12 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
                   onClick={() =>
                     setPageOrder(Array.from({ length: splitTotalPages }, (_, i) => i + 1))
                   }
-                  className="text-xs font-semibold text-violet-700 hover:underline dark:text-violet-400"
+                  className="text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
                 >
                   {lang === 'bn' ? 'রিসেট অর্ডার' : 'Reset Pages'}
                 </button>
               </div>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-6">
                 {pageOrder.map((pageNum, idx) => (
                   <div
                     key={`${pageNum}-${idx}`}
@@ -1036,7 +1036,7 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
                       ? handleRotatePdf
                       : handleWatermarkPdf
             }
-            className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:from-violet-700 hover:to-indigo-700 disabled:opacity-60"
+            className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 disabled:opacity-60"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             <span>

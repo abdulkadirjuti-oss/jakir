@@ -31,6 +31,7 @@ interface AutoResizeAdFrameProps {
   htmlBody: string;
   autoHeight: boolean;
   initialHeightPx: number;
+  compact?: boolean;
   label?: string;
 }
 
@@ -39,18 +40,26 @@ const AutoResizeAdFrame: React.FC<AutoResizeAdFrameProps> = ({
   htmlBody,
   autoHeight,
   initialHeightPx,
+  compact = false,
   label = 'Sponsored',
 }) => {
   const frameId = useId();
-  const minH = Math.max(50, Math.min(1200, initialHeightPx || 90));
-  const [measuredHeight, setMeasuredHeight] = useState<number>(minH);
+  const maxAllowedH = compact
+    ? Math.min(100, Math.max(50, initialHeightPx || 90))
+    : Math.min(600, Math.max(90, initialHeightPx || 250));
+  const reservedStartH = compact
+    ? Math.min(60, maxAllowedH)
+    : Math.min(maxAllowedH, Math.max(50, initialHeightPx || 250));
+
+  const [measuredHeight, setMeasuredHeight] = useState<number>(reservedStartH);
+  const [hasVisibleContent, setHasVisibleContent] = useState<boolean>(true);
 
   useEffect(() => {
-    setMeasuredHeight(minH);
-  }, [minH, htmlBody]);
+    setMeasuredHeight(reservedStartH);
+    setHasVisibleContent(true);
+  }, [reservedStartH, htmlBody]);
 
   useEffect(() => {
-    if (!autoHeight) return;
     const onMessage = (ev: MessageEvent) => {
       if (
         ev.data &&
@@ -59,57 +68,94 @@ const AutoResizeAdFrame: React.FC<AutoResizeAdFrameProps> = ({
         ev.data.frameId === frameId &&
         typeof ev.data.height === 'number'
       ) {
-        const nextH = Math.max(50, Math.min(1200, Math.ceil(ev.data.height)));
-        if (nextH > 0) {
-          setMeasuredHeight(nextH);
+        const rawH = Math.ceil(ev.data.height);
+        if (rawH <= 4) {
+          if (ev.data.settled === true) {
+            setHasVisibleContent(false);
+          }
+          return;
+        }
+        setHasVisibleContent(true);
+        if (autoHeight || compact) {
+          const clamped = Math.max(48, Math.min(maxAllowedH, rawH));
+          setMeasuredHeight(clamped);
         }
       }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [autoHeight, frameId]);
+  }, [autoHeight, compact, frameId, maxAllowedH]);
 
-  const resizerScript = autoHeight
-    ? `<script>(function(){
-        var fid = ${JSON.stringify(frameId)};
-        function report(){
-          try {
-            var root = document.getElementById('kf-ad-root');
-            var h = Math.max(
-              root ? root.scrollHeight : 0,
-              document.body ? document.body.scrollHeight : 0,
-              document.documentElement ? document.documentElement.scrollHeight : 0
-            );
-            if (h > 20) window.parent.postMessage({ type: 'kitflow-ad-resize', frameId: fid, height: h }, '*');
-          } catch (e) {}
-        }
-        window.addEventListener('load', report);
-        if (typeof ResizeObserver !== 'undefined') {
-          new ResizeObserver(report).observe(document.documentElement);
-        }
-        if (typeof MutationObserver !== 'undefined') {
-          new MutationObserver(report).observe(document.documentElement, { childList: true, subtree: true, attributes: true });
-        }
-        var ticks = 0;
-        var iv = setInterval(function(){ report(); if (++ticks > 16) clearInterval(iv); }, 350);
-        setTimeout(report, 80);
-      })();</script>`
-    : '';
+  const sanitizedHtml = htmlBody.replace(/<meta[^>]+http-equiv=["']?refresh["']?[^>]*>/gi, '');
 
-  const srcDoc = `<!doctype html><html><head><base target="_blank" /><style>html,body{margin:0;padding:0;width:100%;background:transparent;}#kf-ad-root{width:100%;display:block;text-align:center;}#kf-ad-root>*{margin-left:auto;margin-right:auto;max-width:100%;}</style></head><body><div id="kf-ad-root">${htmlBody}</div>${resizerScript}</body></html>`;
+  const resizerScript = `<script>(function(){
+    var fid = ${JSON.stringify(frameId)};
+    var startTs = Date.now();
+    function measureRoot(){
+      try {
+        var root = document.getElementById('kf-ad-root');
+        if (!root) return 0;
+        var rootRect = root.getBoundingClientRect();
+        var maxH = 0;
+        var children = root.querySelectorAll('*');
+        for (var i = 0; i < children.length; i++) {
+          var el = children[i];
+          var tag = el.tagName;
+          if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK') continue;
+          var r = el.getBoundingClientRect();
+          if (r.height > 0 && r.width > 0) {
+            var relBottom = r.bottom - rootRect.top;
+            if (relBottom > maxH) maxH = relBottom;
+          }
+        }
+        if (maxH <= 0 && rootRect.height > 0) maxH = rootRect.height;
+        return Math.ceil(maxH);
+      } catch (e) { return 0; }
+    }
+    function report(){
+      var h = measureRoot();
+      var settled = (Date.now() - startTs) > 2600;
+      try {
+        window.parent.postMessage({ type: 'kitflow-ad-resize', frameId: fid, height: h, settled: settled }, '*');
+      } catch (e) {}
+    }
+    window.addEventListener('load', report);
+    if (typeof ResizeObserver !== 'undefined') {
+      var ro = new ResizeObserver(report);
+      var rEl = document.getElementById('kf-ad-root');
+      if (rEl) ro.observe(rEl);
+    }
+    if (typeof MutationObserver !== 'undefined') {
+      new MutationObserver(report).observe(document.body, { childList: true, subtree: true, attributes: true });
+    }
+    var ticks = 0;
+    var iv = setInterval(function(){ report(); if (++ticks > 14) clearInterval(iv); }, 300);
+    setTimeout(report, 120);
+  })();</script>`;
+
+  const srcDoc = `<!doctype html><html><head><base target="_blank" rel="noopener noreferrer" /><style>html,body{margin:0;padding:0;width:100%;height:auto!important;min-height:0!important;overflow:hidden!important;background:transparent;}#kf-ad-root{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;}#kf-ad-root>*{margin-left:auto;margin-right:auto;max-width:100%!important;}</style></head><body><div id="kf-ad-root">${sanitizedHtml}</div>${resizerScript}</body></html>`;
+
+  if (!hasVisibleContent) {
+    return null;
+  }
+
+  const activeHeight = autoHeight || compact ? measuredHeight : reservedStartH;
 
   return (
-    <div className="w-full overflow-hidden rounded-xl border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900">
-      <div className="mb-1 flex items-center justify-between px-1">
-        <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">{label}</span>
+    <div className="relative z-10 w-full overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-3 py-1 dark:border-slate-800 dark:bg-slate-950/60">
+        <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:text-slate-500">
+          {label}
+        </span>
       </div>
-      <div className="w-full overflow-x-auto">
+      <div className={`w-full overflow-hidden ${compact ? 'px-2 py-1' : 'p-2'}`}>
         <iframe
           title={title}
-          sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation"
+          sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+          scrolling="no"
           srcDoc={srcDoc}
-          style={{ height: `${autoHeight ? measuredHeight : minH}px` }}
-          className="block w-full border-0 transition-[height] duration-150"
+          style={{ height: `${activeHeight}px`, maxHeight: `${maxAllowedH}px` }}
+          className="block w-full overflow-hidden border-0 transition-[height] duration-150"
         />
       </div>
     </div>
@@ -124,10 +170,9 @@ export const AdSlotRenderer: React.FC<AdSlotRendererProps> = ({
     return null;
   }
 
-  const resolvedHeight = Math.max(
-    50,
-    Math.min(1200, slot.frameHeightPx || (compact ? 90 : 250))
-  );
+  const resolvedHeight = compact
+    ? Math.min(100, Math.max(50, slot.frameHeightPx || 90))
+    : Math.min(600, Math.max(50, slot.frameHeightPx || 250));
 
   if (slot.mode === 'adsterra') {
     if (slot.customHtml.trim()) {
@@ -137,6 +182,7 @@ export const AdSlotRenderer: React.FC<AdSlotRendererProps> = ({
           htmlBody={slot.customHtml}
           autoHeight
           initialHeightPx={resolvedHeight}
+          compact={compact}
           label="Sponsored"
         />
       );
@@ -146,11 +192,11 @@ export const AdSlotRenderer: React.FC<AdSlotRendererProps> = ({
     if (!directHref) return null;
 
     return (
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="border-b border-slate-100 px-4 py-1 text-[11px] text-slate-400 dark:border-slate-800 dark:text-slate-500">
-          Sponsored Link
+      <div className="relative z-10 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        <div className="border-b border-slate-100 bg-slate-50/70 px-3 py-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-500">
+          Sponsored
         </div>
-        <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className={`flex flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between ${compact ? 'py-2.5' : 'py-3.5'}`}>
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
               {slot.sponsorTitle || 'Recommended Partner Offer'}
@@ -165,7 +211,7 @@ export const AdSlotRenderer: React.FC<AdSlotRendererProps> = ({
             href={directHref}
             target="_blank"
             rel="noopener noreferrer sponsored"
-            className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap dark:bg-blue-600 dark:hover:bg-blue-500"
+            className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap dark:bg-blue-600 dark:hover:bg-blue-500"
           >
             <span>{slot.sponsorCta || 'Continue'}</span>
             <ExternalLink className="h-3.5 w-3.5" />
@@ -188,6 +234,7 @@ export const AdSlotRenderer: React.FC<AdSlotRendererProps> = ({
         htmlBody={adHtml}
         autoHeight
         initialHeightPx={resolvedHeight}
+        compact={compact}
         label="Advertisement"
       />
     );
@@ -201,6 +248,7 @@ export const AdSlotRenderer: React.FC<AdSlotRendererProps> = ({
         htmlBody={slot.customHtml}
         autoHeight
         initialHeightPx={resolvedHeight}
+        compact={compact}
         label="Sponsored"
       />
     );
@@ -211,13 +259,13 @@ export const AdSlotRenderer: React.FC<AdSlotRendererProps> = ({
   if (!safeHref || !slot.sponsorTitle.trim()) return null;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      <div className="border-b border-slate-100 px-4 py-1 text-[11px] text-slate-400 dark:border-slate-800 dark:text-slate-500">
+    <div className="relative z-10 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div className="border-b border-slate-100 bg-slate-50/70 px-3 py-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-500">
         Sponsored
       </div>
-      <div className={`flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between ${compact ? 'py-3' : 'py-4'}`}>
+      <div className={`flex flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between ${compact ? 'py-2.5' : 'py-3.5'}`}>
         <div className="flex min-w-0 items-center gap-3.5">
-          <div className="relative h-14 w-24 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800">
+          <div className="relative h-12 w-20 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 sm:h-14 sm:w-24 dark:border-slate-700 dark:bg-slate-800">
             {slot.sponsorImageUrl ? (
               <img
                 src={slot.sponsorImageUrl}
@@ -244,7 +292,7 @@ export const AdSlotRenderer: React.FC<AdSlotRendererProps> = ({
           href={safeHref}
           target="_blank"
           rel="noopener noreferrer sponsored"
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap dark:bg-blue-600 dark:hover:bg-blue-500"
+          className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap dark:bg-blue-600 dark:hover:bg-blue-500"
         >
           <span>{slot.sponsorCta || 'Learn More'}</span>
           <ExternalLink className="h-3.5 w-3.5" />
@@ -254,7 +302,10 @@ export const AdSlotRenderer: React.FC<AdSlotRendererProps> = ({
   );
 };
 
-const AdUnitCard: React.FC<{ unit: AdUnit }> = ({ unit }) => {
+const AdUnitCard: React.FC<{ unit: AdUnit; compact?: boolean }> = ({
+  unit,
+  compact = false,
+}) => {
   const deviceClass =
     unit.deviceTarget === 'desktop'
       ? 'hidden lg:block'
@@ -262,7 +313,7 @@ const AdUnitCard: React.FC<{ unit: AdUnit }> = ({ unit }) => {
       ? 'lg:hidden'
       : 'block';
 
-  // Global overlay scripts are mounted via GlobalAdScripts, not inside inline boxes
+  // Global overlay / popunder / social bar scripts are blocked to protect site navigation
   if (
     unit.adType === 'adsterra_social_bar' ||
     unit.adType === 'adsterra_popunder' ||
@@ -270,6 +321,10 @@ const AdUnitCard: React.FC<{ unit: AdUnit }> = ({ unit }) => {
   ) {
     return null;
   }
+
+  const resolvedHeight = compact
+    ? Math.min(100, Math.max(50, unit.heightPx || 90))
+    : Math.min(600, Math.max(50, unit.heightPx || 250));
 
   if (
     unit.adType === 'adsterra_banner' ||
@@ -283,7 +338,8 @@ const AdUnitCard: React.FC<{ unit: AdUnit }> = ({ unit }) => {
           title={unit.name}
           htmlBody={unit.code}
           autoHeight={unit.autoHeight}
-          initialHeightPx={unit.heightPx}
+          initialHeightPx={resolvedHeight}
+          compact={compact}
           label="Sponsored"
         />
       </div>
@@ -302,7 +358,8 @@ const AdUnitCard: React.FC<{ unit: AdUnit }> = ({ unit }) => {
           title={unit.name}
           htmlBody={adHtml}
           autoHeight={unit.autoHeight}
-          initialHeightPx={unit.heightPx}
+          initialHeightPx={resolvedHeight}
+          compact={compact}
           label="Advertisement"
         />
       </div>
@@ -315,14 +372,14 @@ const AdUnitCard: React.FC<{ unit: AdUnit }> = ({ unit }) => {
 
   return (
     <div className={deviceClass}>
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="border-b border-slate-100 px-4 py-1 text-[11px] text-slate-400 dark:border-slate-800 dark:text-slate-500">
-          {unit.adType === 'adsterra_direct_link' ? 'Sponsored Offer' : 'Sponsored'}
+      <div className="relative z-10 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        <div className="border-b border-slate-100 bg-slate-50/70 px-3 py-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-500">
+          Sponsored
         </div>
-        <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className={`flex flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between ${compact ? 'py-2.5' : 'py-3.5'}`}>
           <div className="flex min-w-0 items-center gap-3.5">
             {unit.imageUrl && (
-              <div className="relative h-14 w-24 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800">
+              <div className="relative h-12 w-20 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 sm:h-14 sm:w-24 dark:border-slate-700 dark:bg-slate-800">
                 <img
                   src={unit.imageUrl}
                   alt={unit.title || unit.name}
@@ -346,7 +403,7 @@ const AdUnitCard: React.FC<{ unit: AdUnit }> = ({ unit }) => {
             href={safeHref}
             target="_blank"
             rel="noopener noreferrer sponsored"
-            className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap dark:bg-blue-600 dark:hover:bg-blue-500"
+            className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap dark:bg-blue-600 dark:hover:bg-blue-500"
           >
             <span>{unit.ctaText || 'Visit Offer'}</span>
             <ExternalLink className="h-3.5 w-3.5" />
@@ -375,10 +432,10 @@ export const AdZoneStack: React.FC<AdZoneStackProps> = ({
   if (!hasLegacy && zoneUnits.length === 0) return null;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       {hasLegacy && <AdSlotRenderer slot={legacySlot} compact={compact} />}
       {zoneUnits.map((unit) => (
-        <AdUnitCard key={unit.id} unit={unit} />
+        <AdUnitCard key={unit.id} unit={unit} compact={compact} />
       ))}
     </div>
   );

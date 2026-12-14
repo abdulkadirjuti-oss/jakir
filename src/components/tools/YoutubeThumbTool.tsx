@@ -547,7 +547,7 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
               if (error) setError(null);
             }}
             placeholder="https://www.youtube.com/watch?v=... or youtube.com/shorts/..."
-            className="h-12 w-full rounded-xl border border-slate-300 bg-slate-50 pl-4 pr-20 text-sm text-slate-900 focus:border-red-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+            className="h-12 w-full rounded-xl border border-slate-300 bg-slate-50 pl-4 pr-20 text-sm text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
           />
           <div className="absolute right-2">
             {urlInput ? (
@@ -579,7 +579,7 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
         <button
           type="submit"
           disabled={loading}
-          className="inline-flex h-12 min-w-[164px] shrink-0 items-center justify-center gap-2 rounded-xl bg-red-600 px-5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60 whitespace-nowrap"
+          className="inline-flex h-12 min-w-[164px] shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-60 whitespace-nowrap"
         >
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
           <span>{lang === 'bn' ? 'থাম্বনেইল খুঁজুন' : 'Get Thumbnails'}</span>
@@ -593,6 +593,32 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
         </div>
       )}
 
+      {loading && (
+        <div className="flex items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-6 py-10 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300">
+          <Loader2 className="h-5 w-5 animate-spin text-blue-600 dark:text-blue-400" />
+          <span>
+            {lang === 'bn'
+              ? 'থাম্বনেইল ও ভিডিও অনুপাত যাচাই করা হচ্ছে...'
+              : 'Loading thumbnail sizes and detecting video ratio...'}
+          </span>
+        </div>
+      )}
+
+      {!videoMeta && !loading && !error && (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-6 text-center dark:border-slate-700 dark:bg-slate-950/50">
+          <p className="text-sm font-semibold text-slate-900 dark:text-white">
+            {lang === 'bn'
+              ? 'যেকোনো YouTube বা Shorts লিংক পেস্ট করুন'
+              : 'Paste any YouTube video or Shorts URL above'}
+          </p>
+          <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">
+            {lang === 'bn'
+              ? 'সমর্থিত: youtube.com/watch?v=..., youtu.be/..., এবং youtube.com/shorts/... — ব্রাউজারেই 16:9 ও 9:16 ফরম্যাটে JPG, PNG বা WebP হিসেবে ডাউনলোড করুন।'
+              : 'Supports youtube.com/watch?v=..., youtu.be/..., and youtube.com/shorts/... — preview and export 16:9 or 9:16 frames in JPG, PNG, or WebP.'}
+          </p>
+        </div>
+      )}
+
       {videoMeta && (
         <div className="space-y-5 border-t border-slate-200 pt-5 dark:border-slate-800">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -602,7 +628,7 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
               </h3>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                 {videoMeta.author} · {videoMeta.detectionNote} ·{' '}
-                <span className="font-semibold text-red-600 dark:text-red-400">
+                <span className="font-semibold text-blue-700 dark:text-blue-400">
                   {lang === 'bn' ? activeSpec.labelBn : activeSpec.labelEn}
                 </span>
               </p>
@@ -620,7 +646,7 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
                     max={100}
                     value={exportQuality}
                     onChange={(e) => setExportQuality(Number(e.target.value))}
-                    className="w-20 accent-red-600"
+                    className="w-20 accent-blue-600"
                   />
                   <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
                     {exportQuality}%
@@ -651,7 +677,7 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
           <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                <Maximize2 className="h-3.5 w-3.5 text-red-600 dark:text-red-400" />
+                <Maximize2 className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                 <span>{lang === 'bn' ? 'আউটপুট রেশিও:' : 'Output Aspect Ratio:'}</span>
               </div>
               <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-200/70 p-1 dark:bg-slate-800">
@@ -723,7 +749,7 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
                     type="checkbox"
                     checked={boostEnhance}
                     onChange={(e) => setBoostEnhance(e.target.checked)}
-                    className="h-3.5 w-3.5 accent-red-600"
+                    className="h-3.5 w-3.5 accent-blue-600"
                   />
                   <span>{lang === 'bn' ? 'কালার পপ বুস্ট' : 'Vibrant Pop Boost'}</span>
                 </label>
@@ -733,7 +759,7 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
                   onClick={() => setShowSafeZone((s) => !s)}
                   className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
                     showSafeZone
-                      ? 'border-red-600 bg-red-50 text-red-700 dark:border-red-500 dark:bg-red-950/60 dark:text-red-300'
+                      ? 'border-blue-600 bg-blue-50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
                       : 'border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
                   }`}
                 >
@@ -796,7 +822,7 @@ export const YoutubeThumbTool: React.FC<YoutubeThumbToolProps> = ({ lang, onRequ
                     <button
                       type="button"
                       onClick={() => handleDownloadThumb(thumb)}
-                      className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700"
+                      className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700"
                     >
                       <Download className="h-3.5 w-3.5" />
                       <span>

@@ -499,7 +499,7 @@ export const QrStudioTool: React.FC<QrStudioToolProps> = ({ lang, onRequestDownl
             key={q.id}
             type="button"
             onClick={() => applyUseCasePreset(q.id)}
-            className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300"
+            className="rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 py-1 text-[11px] font-semibold text-blue-800 transition-colors hover:bg-blue-100 dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-blue-300"
           >
             {q.label}
           </button>
@@ -890,7 +890,7 @@ export const QrStudioTool: React.FC<QrStudioToolProps> = ({ lang, onRequestDownl
                     }}
                     className={`min-h-[34px] rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                       centerBadge === badge.id
-                        ? 'border-blue-700 bg-blue-700 text-white dark:border-blue-600 dark:bg-blue-600'
+                        ? 'border-blue-600 bg-blue-600 text-white'
                         : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
                     }`}
                   >
@@ -910,7 +910,7 @@ export const QrStudioTool: React.FC<QrStudioToolProps> = ({ lang, onRequestDownl
                   onClick={() => logoInputRef.current?.click()}
                   className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                     centerBadge === 'custom'
-                      ? 'border-blue-700 bg-blue-700 text-white'
+                      ? 'border-blue-600 bg-blue-600 text-white'
                       : 'border-dashed border-slate-400 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300'
                   }`}
                 >
@@ -1126,7 +1126,7 @@ export const QrStudioTool: React.FC<QrStudioToolProps> = ({ lang, onRequestDownl
             <button
               type="button"
               onClick={handleDownloadPng}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700"
             >
               <Download className="h-3.5 w-3.5" />
               <span>{lang === 'bn' ? 'PNG ডাউনলোড' : 'Download PNG'}</span>
@@ -1141,7 +1141,7 @@ export const QrStudioTool: React.FC<QrStudioToolProps> = ({ lang, onRequestDownl
             </button>
           </div>
 
-          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="mt-2 grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
             <button
               type="button"
               onClick={handleCopyPng}
@@ -1163,7 +1163,7 @@ export const QrStudioTool: React.FC<QrStudioToolProps> = ({ lang, onRequestDownl
             <button
               type="button"
               onClick={handleDownloadStickerSheet}
-              className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
+              className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-1.5 text-xs font-semibold text-blue-800 transition-colors hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-900/60"
             >
               <Printer className="h-3.5 w-3.5" />
               <span>{lang === 'bn' ? '৬-আপ স্টিকার শিট' : '6-Up Sticker Sheet'}</span>

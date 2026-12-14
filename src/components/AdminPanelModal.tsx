@@ -74,23 +74,20 @@ const ADSTERRA_HEIGHT_PRESETS = [
 
 const AD_TYPE_OPTIONS: Array<{ value: AdUnitType; labelEn: string; labelBn: string }> = [
   { value: 'adsterra_banner', labelEn: 'Adsterra Banner (728×90 / 300×250 / 160×600 / 320×50)', labelBn: 'Adsterra ব্যানার (728×90 / 300×250 / 160×600)' },
-  { value: 'adsterra_native', labelEn: 'Adsterra Native Banner (Auto-expanding Grid)', labelBn: 'Adsterra নেটিভ ব্যানার (অটো-হাইট)' },
+  { value: 'adsterra_native', labelEn: 'Adsterra Native Banner (Contained Grid)', labelBn: 'Adsterra নেটিভ ব্যানার (বক্সের ভেতর)' },
   { value: 'adsterra_direct_link', labelEn: 'Adsterra Direct Link / Smartlink Offer', labelBn: 'Adsterra ডাইরেক্ট লিঙ্ক / স্মার্টলিঙ্ক' },
-  { value: 'adsterra_social_bar', labelEn: 'Adsterra Social Bar (Floating Widget)', labelBn: 'Adsterra সোশ্যাল বার (ফ্লোটিং)' },
-  { value: 'adsterra_popunder', labelEn: 'Adsterra Popunder Script', labelBn: 'Adsterra পপ-আন্ডার স্ক্রিপ্ট' },
   { value: 'adsense', labelEn: 'Google AdSense Unit', labelBn: 'Google AdSense ইউনিট' },
   { value: 'sponsor', labelEn: 'Direct Sponsor / Affiliate Banner', labelBn: 'সরাসরি স্পন্সর / অ্যাফিলিয়েট ব্যানার' },
-  { value: 'custom_html', labelEn: 'Custom HTML / Other Network (Monetag / HilltopAds)', labelBn: 'কাস্টম HTML / অন্যান্য নেটওয়ার্ক' },
+  { value: 'custom_html', labelEn: 'Custom HTML Banner (Contained Frame)', labelBn: 'কাস্টম HTML ব্যানার (ফ্রেমের ভেতর)' },
 ];
 
 const PLACEMENT_OPTIONS: Array<{ value: AdPlacementZone; labelEn: string; labelBn: string }> = [
-  { value: 'top_leaderboard', labelEn: '1. Top of Website (Header)', labelBn: '১. ওয়েবসাইটের একদম উপরে' },
+  { value: 'top_leaderboard', labelEn: '1. Top of Website (Compact Leaderboard)', labelBn: '১. ওয়েবসাইটের একদম উপরে' },
   { value: 'tool_top_banner', labelEn: '2. Above Tool Content', labelBn: '২. টুলের ঠিক উপরে' },
   { value: 'sidebar_skyscraper', labelEn: '3. Sidebar (Desktop + Mobile Flow)', labelBn: '৩. সাইডবার (টুল লিস্টের নিচে)' },
   { value: 'in_feed_native', labelEn: '4. Below Tool Content', labelBn: '৪. টুলের ফলাফলের নিচে' },
   { value: 'pre_download_modal', labelEn: '5. Pre-Download Modal (Before Save)', labelBn: '৫. ফাইল ডাউনলোডের আগে পপ-আপ' },
   { value: 'footer_rectangle', labelEn: '6. Bottom / Above Footer', labelBn: '৬. পেইজের নিচে (ফুটারের আগে)' },
-  { value: 'global_overlay', labelEn: '7. Global Sitewide (Social Bar / Popunder)', labelBn: '৭. পুরো সাইটে ভাসমান (Social Bar / Popunder)' },
 ];
 
 interface UnitFormState {
@@ -252,10 +249,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     try {
       await setDoc(doc(db, 'site_config', 'ads'), {
         preDownloadCountdownSec: draft.preDownloadCountdownSec,
-        socialBarEnabled: draft.socialBarEnabled,
-        socialBarCode: draft.socialBarCode,
-        popunderEnabled: draft.popunderEnabled,
-        popunderCode: draft.popunderCode,
+        socialBarEnabled: false,
+        socialBarCode: '',
+        popunderEnabled: false,
+        popunderCode: '',
         slots: draft.slots,
         updatedBy: user.email,
         updatedAt: serverTimestamp(),
@@ -310,13 +307,22 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     if (!user?.email || !isAuthorizedAdmin) return;
     setUnitError(null);
 
-    const isGlobalScriptType =
-      unitForm.adType === 'adsterra_social_bar' || unitForm.adType === 'adsterra_popunder';
+    if (
+      unitForm.adType === 'adsterra_social_bar' ||
+      unitForm.adType === 'adsterra_popunder'
+    ) {
+      setUnitError(
+        lang === 'bn'
+          ? 'নিরাপত্তার কারণে Popunder ও Social Bar স্ক্রিপ্ট বন্ধ রাখা হয়েছে—শুধুমাত্র নির্দিষ্ট ব্যানার অ্যাড যোগ করুন।'
+          : 'Popunder and Social Bar scripts are disabled so site navigation clicks are never intercepted. Choose a contained banner or direct link instead.'
+      );
+      return;
+    }
+
     const isCodeType =
       unitForm.adType === 'adsterra_banner' ||
       unitForm.adType === 'adsterra_native' ||
-      unitForm.adType === 'custom_html' ||
-      isGlobalScriptType;
+      unitForm.adType === 'custom_html';
     const isLinkType =
       unitForm.adType === 'adsterra_direct_link' || unitForm.adType === 'sponsor';
 
@@ -346,11 +352,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       return;
     }
 
-    const resolvedPlacement: AdPlacementZone = isGlobalScriptType
-      ? 'global_overlay'
-      : unitForm.placement === 'global_overlay'
-      ? 'in_feed_native'
-      : unitForm.placement;
+    const resolvedPlacement: AdPlacementZone =
+      unitForm.placement === 'global_overlay' ? 'in_feed_native' : unitForm.placement;
 
     const cleanName =
       unitForm.name.trim().slice(0, 120) ||
@@ -646,13 +649,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     <div>
                       <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                         {lang === 'bn'
-                          ? 'যত খুশি তত অ্যাড যোগ করুন (ব্যানার, নেটিভ, ডাইরেক্ট লিঙ্ক, সোশ্যাল বার, পপ-আন্ডার)'
-                          : 'Add Unlimited Ads Across Any Position & Format'}
+                          ? 'যত খুশি তত ব্যানার ও ডাইরেক্ট লিঙ্ক অ্যাড যোগ করুন'
+                          : 'Add Contained Banner & Sponsor Ads'}
                       </h3>
                       <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                         {lang === 'bn'
-                          ? 'প্রতিটি অ্যাড আলাদা আলাদা সংরক্ষিত থাকে ও অটো-হাইট হয়, তাই একটি অ্যাডের কারণে আরেকটি কখনো কাটবে না বা মুছবে না।'
-                          : 'Each ad unit runs isolated with auto-expanding height so multiple ads in the same area never cut off or overwrite each other.'}
+                          ? 'প্রতিটি ব্যানার অ্যাড আলাদা স্যান্ডবক্স বক্সের ভেতরে চলে, তাই সাইটের মেনু বা বাটনে কখনোই ক্লিক আটকাবে না। (Popunder ও Social Bar বন্ধ রয়েছে)'
+                          : 'All ad units render inside isolated Sponsored boxes below the header so navigation clicks are never intercepted. Global Popunder & Social Bar scripts are disabled.'}
                       </p>
                     </div>
 
@@ -1001,6 +1004,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   ) : (
                     <div className="space-y-2.5">
                       {adUnits.map((unit) => {
+                        const isBlockedGlobal =
+                          unit.adType === 'adsterra_social_bar' ||
+                          unit.adType === 'adsterra_popunder' ||
+                          unit.placement === 'global_overlay';
                         const typeLabel =
                           AD_TYPE_OPTIONS.find((o) => o.value === unit.adType)?.labelEn.split(' (')[0] ||
                           unit.adType;
@@ -1020,12 +1027,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                 </span>
                                 <span
                                   className={`font-mono text-[10px] font-bold uppercase ${
-                                    unit.enabled
+                                    isBlockedGlobal
+                                      ? 'text-amber-700 dark:text-amber-400'
+                                      : unit.enabled
                                       ? 'text-emerald-700 dark:text-emerald-400'
                                       : 'text-slate-400'
                                   }`}
                                 >
-                                  {unit.enabled ? '● LIVE' : '○ PAUSED'}
+                                  {isBlockedGlobal
+                                    ? '■ DISABLED (Click-safe)'
+                                    : unit.enabled
+                                    ? '● LIVE'
+                                    : '○ PAUSED'}
                                 </span>
                               </div>
                               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
@@ -1412,9 +1425,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         tip: lang === 'bn' ? 'ডাউনলোড বাটনে ক্লিক করার সময় সবচেয়ে বেশি ক্লিক পায়।' : 'Highest CTR right before saving a converted file.',
                       },
                       {
-                        pos: '6. Global Sitewide',
-                        unit: 'Social Bar + Popunder',
-                        tip: lang === 'bn' ? 'All Ads Manager থেকে সরাসরি এক ক্লিকে যোগ করা যায়।' : 'Add directly from All Ads Manager as Global Overlay.',
+                        pos: '6. Above Footer',
+                        unit: '728×90 or 300×250 Contained Banner',
+                        tip: lang === 'bn' ? 'ফুটারের ঠিক উপরে আলাদা স্পন্সর বক্সে নিরাপদে দেখায়।' : 'Cleanly separated above footer inside a bounded Sponsored frame.',
                       },
                     ].map((row) => (
                       <div key={row.pos} className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">

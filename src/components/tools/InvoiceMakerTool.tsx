@@ -512,7 +512,7 @@ export const InvoiceMakerTool: React.FC<InvoiceMakerToolProps> = ({ lang, onRequ
         <button
           type="button"
           onClick={handleSaveProfile}
-          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-slate-700 dark:bg-slate-800 dark:text-amber-300"
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/80 px-3.5 py-2 text-xs font-semibold text-blue-800 transition-colors hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300"
         >
           {profileSaved ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Save className="h-3.5 w-3.5" />}
           <span>
@@ -657,7 +657,7 @@ export const InvoiceMakerTool: React.FC<InvoiceMakerToolProps> = ({ lang, onRequ
                   type="button"
                   onClick={handleNextInvoiceNo}
                   title="Increment Invoice Number"
-                  className="text-[11px] font-semibold text-amber-700 hover:underline dark:text-amber-400"
+                  className="text-[11px] font-semibold text-blue-700 hover:underline dark:text-blue-400"
                 >
                   <RefreshCw className="inline h-3 w-3" /> +1
                 </button>
@@ -879,7 +879,7 @@ export const InvoiceMakerTool: React.FC<InvoiceMakerToolProps> = ({ lang, onRequ
               type="button"
               disabled={busy}
               onClick={handleExportPdf}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 px-3 py-2 text-xs font-semibold text-white hover:from-amber-700 hover:to-orange-700 disabled:opacity-60"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
               <span>{lang === 'bn' ? 'PDF ডাউনলোড' : 'Download PDF'}</span>

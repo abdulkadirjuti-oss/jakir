@@ -11,6 +11,11 @@
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    overflow-x: clip;
+  }
+
+  body {
+    overflow-x: clip;
   }
 
   h1, h2, h3, h4 {
@@ -18,8 +23,45 @@
   }
 }
 
+@keyframes kitFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.kit-reveal {
+  animation: kitFadeUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.kit-accordion-content {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.kit-accordion-item[data-open="true"] .kit-accordion-content {
+  grid-template-rows: 1fr;
+}
+
+.kit-accordion-inner {
+  overflow: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .kit-reveal {
+    animation: none;
+  }
+
+  .kit-accordion-content {
+    transition: none;
   }
 }

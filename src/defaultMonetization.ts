@@ -109,10 +109,10 @@ export function mergeWithDefaultMonetization(
       typeof raw.preDownloadCountdownSec === 'number'
         ? Math.max(0, Math.min(15, raw.preDownloadCountdownSec))
         : DEFAULT_MONETIZATION.preDownloadCountdownSec,
-    socialBarEnabled: Boolean(raw.socialBarEnabled),
-    socialBarCode: typeof raw.socialBarCode === 'string' ? raw.socialBarCode : '',
-    popunderEnabled: Boolean(raw.popunderEnabled),
-    popunderCode: typeof raw.popunderCode === 'string' ? raw.popunderCode : '',
+    socialBarEnabled: false,
+    socialBarCode: '',
+    popunderEnabled: false,
+    popunderCode: '',
     slots: {
       top_leaderboard: { ...DEFAULT_MONETIZATION.slots.top_leaderboard, ...raw.slots?.top_leaderboard },
       tool_top_banner: { ...DEFAULT_MONETIZATION.slots.tool_top_banner, ...raw.slots?.tool_top_banner },

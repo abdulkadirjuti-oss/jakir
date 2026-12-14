@@ -406,14 +406,14 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
             </p>
           </div>
 
-          <div className="inline-flex rounded-xl bg-rose-50 p-1 dark:bg-slate-800">
+          <div className="inline-flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
             <button
               type="button"
               onClick={() => setTab('single')}
               className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 tab === 'single'
-                  ? 'bg-rose-600 text-white shadow-xs dark:bg-rose-500'
-                  : 'text-slate-700 hover:text-slate-900 dark:text-slate-300'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
               }`}
             >
               <Cake className="h-3.5 w-3.5" />
@@ -424,8 +424,8 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
               onClick={() => setTab('compare')}
               className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 tab === 'compare'
-                  ? 'bg-rose-600 text-white shadow-xs dark:bg-rose-500'
-                  : 'text-slate-700 hover:text-slate-900 dark:text-slate-300'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
               }`}
             >
               <Users className="h-3.5 w-3.5" />
@@ -438,7 +438,7 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
       {tab === 'single' ? (
         <div className="space-y-6">
           {/* Input Strip */}
-          <div className="grid grid-cols-1 gap-4 rounded-2xl border border-rose-100 bg-rose-50/40 p-4 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800 dark:bg-slate-950/50">
+          <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800 dark:bg-slate-950/50">
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                 {lang === 'bn' ? 'নাম (ঐচ্ছিক, কার্ডের জন্য)' : 'Name (Optional for Card)'}
@@ -448,7 +448,7 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
                 value={personName}
                 onChange={(e) => setPersonName(e.target.value)}
                 placeholder={lang === 'bn' ? 'যেমন: আব্দুল কাদির' : 'e.g. Abdul Kadir'}
-                className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-rose-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
               />
             </div>
 
@@ -457,12 +457,12 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
                 <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                   {lang === 'bn' ? 'জন্ম তারিখ' : 'Date of Birth'}
                 </label>
-                <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-rose-700 dark:text-rose-400">
+                <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-blue-700 dark:text-blue-400">
                   <input
                     type="checkbox"
                     checked={useBirthTime}
                     onChange={(e) => setUseBirthTime(e.target.checked)}
-                    className="accent-rose-600"
+                    className="accent-blue-600"
                   />
                   <span>{lang === 'bn' ? '+ সময়' : '+ Time'}</span>
                 </label>
@@ -472,7 +472,7 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
                   type="date"
                   value={dob}
                   onChange={(e) => setDob(e.target.value)}
-                  className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 focus:border-rose-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                  className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                 />
                 {useBirthTime && (
                   <input
@@ -494,7 +494,7 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
                   <button
                     type="button"
                     onClick={() => setTargetDate(todayStr)}
-                    className="text-[11px] font-semibold text-rose-600 hover:underline dark:text-rose-400"
+                    className="text-[11px] font-semibold text-blue-700 hover:underline dark:text-blue-400"
                   >
                     {lang === 'bn' ? 'আজকের তারিখ' : 'Set Today'}
                   </button>
@@ -504,7 +504,7 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
                 type="date"
                 value={targetDate}
                 onChange={(e) => setTargetDate(e.target.value)}
-                className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 focus:border-rose-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
               />
             </div>
 
@@ -515,7 +515,7 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
               <select
                 value={maxJobAge}
                 onChange={(e) => setMaxJobAge(Number(e.target.value))}
-                className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
               >
                 <option value={30}>30 {lang === 'bn' ? 'বছর (সাধারণ)' : 'Years (Standard)'}</option>
                 <option value={32}>32 {lang === 'bn' ? 'বছর (BCS / সরকারি)' : 'Years (BCS / Govt)'}</option>
@@ -528,9 +528,9 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
             <>
               {/* Hero Age Summary Banner + Next Birthday */}
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-                <div className="flex flex-col justify-between rounded-2xl bg-gradient-to-br from-rose-600 via-pink-600 to-indigo-700 p-6 text-white shadow-sm lg:col-span-7">
+                <div className="flex flex-col justify-between rounded-2xl bg-gradient-to-br from-slate-900 via-blue-950 to-blue-900 p-6 text-white shadow-sm lg:col-span-7">
                   <div>
-                    <p className="text-xs font-medium text-rose-100">
+                    <p className="text-xs font-medium text-blue-200">
                       {lang === 'bn' ? 'আপনার বর্তমান সঠিক বয়স' : 'Your Exact Chronological Age'}
                     </p>
                     <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-2">
@@ -538,7 +538,7 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
                         <span className="font-mono text-4xl font-extrabold tabular-nums sm:text-5xl">
                           {ageResult.years}
                         </span>
-                        <span className="ml-1.5 text-sm font-semibold text-rose-100">
+                        <span className="ml-1.5 text-sm font-semibold text-blue-200">
                           {lang === 'bn' ? 'বছর' : 'Years'}
                         </span>
                       </div>
@@ -546,7 +546,7 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
                         <span className="font-mono text-3xl font-bold tabular-nums sm:text-4xl">
                           {ageResult.months}
                         </span>
-                        <span className="ml-1.5 text-sm font-semibold text-rose-100">
+                        <span className="ml-1.5 text-sm font-semibold text-blue-200">
                           {lang === 'bn' ? 'মাস' : 'Months'}
                         </span>
                       </div>
@@ -554,14 +554,14 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
                         <span className="font-mono text-3xl font-bold tabular-nums sm:text-4xl">
                           {ageResult.days}
                         </span>
-                        <span className="ml-1.5 text-sm font-semibold text-rose-100">
+                        <span className="ml-1.5 text-sm font-semibold text-blue-200">
                           {lang === 'bn' ? 'দিন' : 'Days'}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/20 pt-4 text-xs">
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-4 text-xs">
                     <span className="flex items-center gap-1.5 font-medium text-white/90">
                       <CalendarDays className="h-4 w-4" />
                       <span>
@@ -582,7 +582,7 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
                       <button
                         type="button"
                         onClick={handleDownloadCard}
-                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-50"
+                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 font-semibold text-blue-700 hover:bg-blue-50"
                       >
                         <Download className="h-3.5 w-3.5" />
                         <span>{lang === 'bn' ? 'কার্ড সেভ (PNG)' : 'Save Card'}</span>
@@ -593,13 +593,13 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
 
                 {/* Next Birthday + Job Eligibility Column */}
                 <div className="flex flex-col justify-between gap-4 lg:col-span-5">
-                  <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/50 dark:bg-amber-950/30">
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-950/50">
                     <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-1.5 text-xs font-bold text-amber-900 dark:text-amber-300">
-                        <Cake className="h-4 w-4 text-amber-600" />
+                      <span className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
+                        <Cake className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                         <span>{lang === 'bn' ? 'পরবর্তী জন্মদিন' : 'Next Birthday Countdown'}</span>
                       </span>
-                      <span className="font-mono text-xs font-bold tabular-nums text-amber-700 dark:text-amber-400">
+                      <span className="font-mono text-xs font-bold tabular-nums text-blue-700 dark:text-blue-400">
                         {ageResult.daysToNextBday} {lang === 'bn' ? 'দিন বাকি' : 'days left'}
                       </span>
                     </div>
@@ -611,9 +611,9 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
                         ? `বাকি আছে ${ageResult.nextBdayDiff.months} মাস ${ageResult.nextBdayDiff.days} দিন`
                         : `${ageResult.nextBdayDiff.months} months, ${ageResult.nextBdayDiff.days} days remaining`}
                     </p>
-                    <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-amber-200/70 dark:bg-slate-800">
+                    <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-amber-500 to-rose-500"
+                        className="h-full rounded-full bg-blue-600 dark:bg-blue-500"
                         style={{ width: `${ageResult.yearProgressPct}%` }}
                       />
                     </div>
@@ -699,50 +699,50 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
                 </div>
               </div>
 
-              {/* 6-Card Colorful Lifetime Stats */}
+              {/* 6-Card Lifetime Stats */}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5 dark:border-indigo-900/50 dark:bg-indigo-950/30">
-                  <p className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
+                  <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
                     {lang === 'bn' ? 'মোট মাস' : 'Total Months'}
                   </p>
                   <p className="mt-1 font-mono text-lg font-bold tabular-nums text-slate-900 dark:text-white">
                     {ageResult.totalMonths.toLocaleString()}
                   </p>
                 </div>
-                <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 dark:border-sky-900/50 dark:bg-sky-950/30">
-                  <p className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
+                  <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
                     {lang === 'bn' ? 'মোট সপ্তাহ' : 'Total Weeks'}
                   </p>
                   <p className="mt-1 font-mono text-lg font-bold tabular-nums text-slate-900 dark:text-white">
                     {ageResult.totalWeeks.toLocaleString()}
                   </p>
                 </div>
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 dark:border-emerald-900/50 dark:bg-emerald-950/30">
-                  <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
+                  <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
                     {lang === 'bn' ? 'মোট দিন' : 'Total Days'}
                   </p>
                   <p className="mt-1 font-mono text-lg font-bold tabular-nums text-slate-900 dark:text-white">
                     {ageResult.totalDays.toLocaleString()}
                   </p>
                 </div>
-                <div className="rounded-xl border border-violet-200 bg-violet-50/70 p-3.5 dark:border-violet-900/50 dark:bg-violet-950/30">
-                  <p className="text-[11px] font-semibold text-violet-700 dark:text-violet-300">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
+                  <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
                     {lang === 'bn' ? 'মোট ঘণ্টা' : 'Total Hours'}
                   </p>
                   <p className="mt-1 font-mono text-lg font-bold tabular-nums text-slate-900 dark:text-white">
                     {ageResult.totalHours.toLocaleString()}
                   </p>
                 </div>
-                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 dark:border-amber-900/50 dark:bg-amber-950/30">
-                  <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
+                  <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
                     {lang === 'bn' ? 'মোট মিনিট' : 'Total Minutes'}
                   </p>
                   <p className="mt-1 font-mono text-lg font-bold tabular-nums text-slate-900 dark:text-white">
                     {ageResult.totalMinutes.toLocaleString()}
                   </p>
                 </div>
-                <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3.5 dark:border-rose-900/50 dark:bg-rose-950/30">
-                  <p className="flex items-center gap-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 dark:border-blue-900/50 dark:bg-blue-950/30">
+                  <p className="flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-300">
                     <Clock className="h-3 w-3" />
                     <span>{lang === 'bn' ? 'মোট সেকেন্ড' : 'Total Seconds'}</span>
                   </p>
@@ -755,7 +755,7 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
               {/* Life Milestones */}
               <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/40">
                 <div className="mb-3 flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-violet-600 dark:text-violet-400" />
+                  <Sparkles className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                   <h3 className="text-xs font-bold text-slate-900 dark:text-white">
                     {lang === 'bn' ? 'জীবনের উল্লেখযোগ্য মাইলস্টোন' : 'Key Age Milestones'}
                   </h3>
@@ -782,7 +782,7 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
                         className={`shrink-0 text-[11px] font-bold ${
                           m.passed
                             ? 'text-emerald-700 dark:text-emerald-400'
-                            : 'text-indigo-700 dark:text-indigo-400'
+                            : 'text-blue-700 dark:text-blue-400'
                         }`}
                       >
                         {m.passed
@@ -809,7 +809,7 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
       ) : (
         /* Compare Two Ages */
         <div className="space-y-5">
-          <div className="grid grid-cols-1 gap-4 rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4 sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-950/50">
+          <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-950/50">
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                 {lang === 'bn' ? 'প্রথম ব্যক্তির জন্ম তারিখ' : 'Person A Date of Birth'}
@@ -818,7 +818,7 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
                 type="date"
                 value={dobPersonA}
                 onChange={(e) => setDobPersonA(e.target.value)}
-                className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm text-slate-900 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
               />
             </div>
             <div>
@@ -829,14 +829,14 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
                 type="date"
                 value={dobPersonB}
                 onChange={(e) => setDobPersonB(e.target.value)}
-                className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm text-slate-900 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
               />
             </div>
           </div>
 
           {compareResult && (
-            <div className="rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-rose-600 p-6 text-white">
-              <p className="text-xs font-medium text-indigo-100">
+            <div className="rounded-2xl bg-gradient-to-br from-slate-900 via-blue-950 to-blue-900 p-6 text-white">
+              <p className="text-xs font-medium text-blue-200">
                 {compareResult.olderWho === 'same'
                   ? lang === 'bn'
                     ? 'উভয়ের বয়স একদম সমান!'
@@ -852,7 +852,7 @@ export const AgeCalculatorTool: React.FC<AgeCalculatorToolProps> = ({
                   {compareResult.diff.days} {lang === 'bn' ? 'দিন' : 'Days'}
                 </span>
               </div>
-              <div className="mt-4 flex flex-wrap gap-6 border-t border-white/20 pt-3 font-mono text-xs text-indigo-100">
+              <div className="mt-4 flex flex-wrap gap-6 border-t border-white/15 pt-3 font-mono text-xs text-blue-200">
                 <span>
                   {compareResult.totalMonths.toLocaleString()}{' '}
                   {lang === 'bn' ? 'মাস মোট' : 'total months'}

@@ -11,10 +11,9 @@ import {
 import {
   auth,
   db,
-  handleFirestoreError,
-  OperationType,
   testFirestoreConnection,
 } from './firebase';
+import { HeroSection } from './components/HeroSection';
 import {
   TOOL_CATALOG,
   UtilityWorkspace,
@@ -31,12 +30,16 @@ const VALID_TOOL_IDS = new Set<string>(TOOL_CATALOG.map((t) => t.id));
 
 const TOP_NAV_ITEMS: Array<{ id: ActiveToolId; labelEn: string; labelBn: string }> = [
   { id: 'image', labelEn: 'Photo', labelBn: 'ছবি' },
-  { id: 'live-translate', labelEn: 'Live Translate', labelBn: 'লাইভ অনুবাদ' },
-  { id: 'live-voice', labelEn: 'Voice AI', labelBn: 'ভয়েস AI' },
   { id: 'pdf', labelEn: 'PDF', labelBn: 'PDF' },
   { id: 'invoice', labelEn: 'Invoice', labelBn: 'ইনভয়েস' },
   { id: 'qr', labelEn: 'QR', labelBn: 'QR' },
+  { id: 'age-calculator', labelEn: 'Age', labelBn: 'বয়স' },
+  { id: 'calculators', labelEn: 'EMI & Math', labelBn: 'হিসাব' },
 ];
+
+const FOOTER_MEDIA_DOCS: ActiveToolId[] = ['image', 'video', 'yt-thumb', 'pdf'];
+const FOOTER_BIZ_CALC: ActiveToolId[] = ['invoice', 'qr', 'age-calculator', 'calculators'];
+const FOOTER_TEXT_SEC: ActiveToolId[] = ['text', 'password'];
 
 function readToolFromUrl(): ActiveToolId {
   try {
@@ -170,8 +173,8 @@ export default function App() {
           setMonetization(DEFAULT_MONETIZATION);
         }
       },
-      (error) => {
-        handleFirestoreError(error, OperationType.GET, 'site_config/ads');
+      () => {
+        setMonetization(DEFAULT_MONETIZATION);
       }
     );
 
@@ -190,8 +193,8 @@ export default function App() {
         list.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
         setAdUnits(list);
       },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'ad_units');
+      () => {
+        setAdUnits([]);
       }
     );
 
@@ -217,11 +220,15 @@ export default function App() {
     }, 3000);
   };
 
+  const scrollToSection = (sectionId: string) => {
+    const el = document.getElementById(sectionId);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const openTool = (tool: ActiveToolId) => {
     setActiveTool(tool);
     setCommandOpen(false);
-    const el = document.getElementById('workspace');
-    if (el) el.scrollIntoView({ behavior: 'smooth' });
+    scrollToSection('workspace');
   };
 
   const commandResults = useMemo(() => {
@@ -233,29 +240,34 @@ export default function App() {
         tool.titleBn.toLowerCase().includes(q) ||
         tool.subtitleEn.toLowerCase().includes(q) ||
         tool.subtitleBn.toLowerCase().includes(q) ||
+        tool.categoryEn.toLowerCase().includes(q) ||
+        tool.categoryBn.toLowerCase().includes(q) ||
         tool.keywords.includes(q)
     );
   }, [commandQuery]);
 
+  const toolById = useMemo(() => {
+    const map = new Map<ActiveToolId, (typeof TOOL_CATALOG)[number]>();
+    TOOL_CATALOG.forEach((item) => map.set(item.id, item));
+    return map;
+  }, []);
+
   const t = COPY[lang];
 
   return (
-    <div className="flex min-h-screen flex-col bg-gradient-to-b from-slate-50 via-indigo-50/25 to-slate-50 pb-14 text-slate-900 md:pb-0 dark:from-[#080C16] dark:via-[#0B1222] dark:to-[#080C16] dark:text-slate-100">
-      {/* Subtle Top Gradient Accent Strip */}
-      <div className="h-1 w-full bg-gradient-to-r from-blue-600 via-violet-600 to-rose-500" />
-
-      {/* Strict 3-Zone Top Navigation Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-[#0C1220]/95">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-          {/* Left Zone: Sidebar Menu Toggle + Brand Wordmark */}
-          <div className="flex items-center gap-2.5 shrink-0">
+    <div className="flex min-h-screen flex-col bg-slate-50 pb-14 text-slate-900 md:pb-0 dark:bg-[#080C14] dark:text-slate-100">
+      {/* Clean 3-Zone Sticky Top Navigation Bar */}
+      <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur-md dark:border-slate-800/90 dark:bg-[#0B111E]/95">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
+          {/* Left Zone: Drawer/Sidebar Trigger + Brand Mark */}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
             <button
               type="button"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label={lang === 'bn' ? 'সব টুলস মেনু খুলুন' : 'Open tools menu'}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-semibold text-indigo-800 transition-colors hover:bg-indigo-100 lg:hidden dark:border-indigo-900/60 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 lg:hidden dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              <Menu className="h-4 w-4" />
+              <Menu className="h-4 w-4 shrink-0" />
               <span>{lang === 'bn' ? 'মেনু' : 'Menu'}</span>
             </button>
 
@@ -264,26 +276,38 @@ export default function App() {
               onClick={() => setDesktopSidebarOpen((prev) => !prev)}
               aria-expanded={desktopSidebarOpen}
               aria-label={lang === 'bn' ? 'সাইডবার মেনু চালু/বন্ধ' : 'Toggle tools sidebar'}
-              className="hidden min-h-[40px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-semibold text-indigo-800 transition-colors hover:bg-indigo-100 lg:inline-flex dark:border-indigo-900/60 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
+              className="hidden min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 lg:inline-flex dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              <Menu className="h-4 w-4" />
-              <span>{lang === 'bn' ? 'টুলস মেনু' : 'Tools Menu'}</span>
+              <Menu className="h-4 w-4 shrink-0" />
+              <span>{lang === 'bn' ? 'সব টুল' : 'All Tools'}</span>
             </button>
 
-            {/* Single-line brand wordmark (10 clicks opens hidden Admin Panel) */}
+            {/* Brand Wordmark (10 clicks triggers hidden Admin Panel) */}
             <button
               type="button"
               onClick={handleLogoSecretClick}
-              className="flex cursor-default select-none items-center gap-2 text-left text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus:outline-none dark:text-white"
+              className="flex shrink-0 cursor-default select-none items-center gap-2 whitespace-nowrap text-left font-display text-lg font-extrabold tracking-tight text-slate-900 focus:outline-none dark:text-white"
             >
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-xs font-bold text-white shadow-xs">
-                K
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-white shadow-xs dark:bg-blue-600">
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-4 w-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M7 5v14" />
+                  <path d="M17 5l-7 7 7 7" />
+                </svg>
               </span>
               <span>KitFlow</span>
             </button>
           </div>
 
-          {/* Middle Zone: Clean Single-Line Text Quick Nav */}
+          {/* Middle Zone: Tidy Single-Line Quick Navigation */}
           <nav
             aria-label={lang === 'bn' ? 'প্রধান টুল শর্টকাট' : 'Quick tool links'}
             className="hidden items-center gap-1 md:flex"
@@ -295,10 +319,10 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => openTool(item.id)}
-                  className={`relative min-h-[38px] rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  className={`relative min-h-[38px] shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                     active
-                      ? 'bg-indigo-50/80 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                      : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
+                      ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
                   }`}
                 >
                   {lang === 'bn' ? item.labelBn : item.labelEn}
@@ -307,37 +331,37 @@ export default function App() {
             })}
           </nav>
 
-          {/* Right Zone: Command Search + Primary CTA */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right Zone: Find Tool Search + Primary CTA */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
-              aria-label={lang === 'bn' ? 'দ্রুত টুল খুঁজুন' : 'Quick tool search'}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:border-slate-700 dark:hover:text-white"
+              aria-label={lang === 'bn' ? 'দ্রুত টুল খুঁজুন' : 'Find Tool'}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900 sm:px-3 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-700 dark:hover:text-white"
             >
-              <Search className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">
-                {lang === 'bn' ? 'খুঁজুন' : 'Find Tool'}
+              <Search className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden xl:inline">
+                {lang === 'bn' ? 'টুল খুঁজুন' : 'Find Tool'}
               </span>
-              <kbd className="hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 lg:inline dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+              <kbd className="hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 lg:inline dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400">
                 ⌘K
               </kbd>
             </button>
 
             <button
               type="button"
-              onClick={() => openTool('invoice')}
-              className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:from-blue-700 hover:to-indigo-700 whitespace-nowrap shrink-0 sm:px-4"
+              onClick={() => scrollToSection('workspace')}
+              className="inline-flex min-h-[38px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 sm:px-4"
             >
-              {lang === 'bn' ? 'ইনভয়েস PDF' : 'New Invoice'}
+              {lang === 'bn' ? 'টুলস খুলুন' : 'Open Studio'}
             </button>
           </div>
         </div>
       </header>
 
       <main id="top" className="flex-1">
-        {/* Top Leaderboard Ad Stack */}
-        <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
+        {/* Top Leaderboard Ad Stack (cleanly isolated, collapses to zero height if off) */}
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 [&:not(:empty)]:pt-2.5 [&:not(:empty)]:pb-1">
           <AdZoneStack
             zone="top_leaderboard"
             legacySlot={monetization.slots.top_leaderboard}
@@ -345,6 +369,16 @@ export default function App() {
             compact
           />
         </div>
+
+        {/* High-Clarity Hero & Interactive Quick Tool Picker */}
+        <HeroSection
+          lang={lang}
+          onLangChange={setLang}
+          isDark={isDark}
+          onToggleDark={() => setIsDark((d) => !d)}
+          activeTool={activeTool}
+          onSelectTool={openTool}
+        />
 
         {/* Unified Utility Workbench */}
         <UtilityWorkspace
@@ -361,7 +395,7 @@ export default function App() {
           desktopSidebarOpen={desktopSidebarOpen}
         />
 
-        {/* Semantic Tool Directory & FAQ for Search Indexing */}
+        {/* Grouped Tool Directory, How It Works & FAQ */}
         <SeoDirectorySection
           lang={lang}
           activeTool={activeTool}
@@ -369,7 +403,7 @@ export default function App() {
         />
 
         {/* Footer Rectangle Ad Stack */}
-        <div className="mx-auto max-w-7xl px-4 pb-6 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 [&:not(:empty)]:py-6">
           <AdZoneStack
             zone="footer_rectangle"
             legacySlot={monetization.slots.footer_rectangle}
@@ -378,55 +412,192 @@ export default function App() {
         </div>
       </main>
 
-      {/* Quiet Footer with Compliance Links */}
-      <footer className="border-t border-slate-200 bg-white py-6 dark:border-slate-800 dark:bg-[#0C1220]">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-4 sm:flex-row sm:items-center sm:px-6 lg:px-8">
-          <div>
-            <p className="text-sm font-bold text-slate-900 dark:text-white">KitFlow</p>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{t.footer.copyright}</p>
+      {/* Structured, Readable Professional Footer */}
+      <footer className="border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0B111E]">
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 gap-8 md:grid-cols-12">
+            {/* Brand Summary */}
+            <div className="md:col-span-4">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-white dark:bg-blue-600">
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-4 w-4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M7 5v14" />
+                    <path d="M17 5l-7 7 7 7" />
+                  </svg>
+                </span>
+                <span className="font-display text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+                  KitFlow
+                </span>
+              </div>
+              <p className="mt-3 max-w-sm text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                {t.footer.tagline}
+              </p>
+              <div className="mt-4 flex flex-wrap items-center gap-3 text-xs font-medium text-slate-600 dark:text-slate-300">
+                <a
+                  href="#how-it-works"
+                  className="hover:text-blue-700 hover:underline dark:hover:text-blue-400"
+                >
+                  {lang === 'bn' ? 'কিভাবে কাজ করে' : 'How it works'}
+                </a>
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                  ·
+                </span>
+                <a
+                  href="#faq"
+                  className="hover:text-blue-700 hover:underline dark:hover:text-blue-400"
+                >
+                  {lang === 'bn' ? 'সাধারণ প্রশ্ন' : 'FAQ'}
+                </a>
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                  ·
+                </span>
+                <a
+                  href="#all-tools"
+                  className="hover:text-blue-700 hover:underline dark:hover:text-blue-400"
+                >
+                  {lang === 'bn' ? 'সব ১০টি টুল' : 'All 10 Tools'}
+                </a>
+              </div>
+            </div>
+
+            {/* Footer Tool Links Column 1 */}
+            <div className="md:col-span-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                {lang === 'bn' ? 'ছবি, মিডিয়া ও ডকুমেন্ট' : 'Media & Documents'}
+              </p>
+              <ul className="mt-3 space-y-2 text-sm">
+                {FOOTER_MEDIA_DOCS.map((id) => {
+                  const tool = toolById.get(id);
+                  if (!tool) return null;
+                  return (
+                    <li key={id}>
+                      <a
+                        href={`?tool=${id}#workspace`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          openTool(id);
+                        }}
+                        className="text-slate-700 transition-colors hover:text-blue-700 hover:underline dark:text-slate-300 dark:hover:text-blue-400"
+                      >
+                        {lang === 'bn' ? tool.titleBn : tool.titleEn}
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            {/* Footer Tool Links Column 2 */}
+            <div className="md:col-span-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                {lang === 'bn' ? 'ব্যবসা ও ক্যালকুলেটর' : 'Business & Calculators'}
+              </p>
+              <ul className="mt-3 space-y-2 text-sm">
+                {FOOTER_BIZ_CALC.map((id) => {
+                  const tool = toolById.get(id);
+                  if (!tool) return null;
+                  return (
+                    <li key={id}>
+                      <a
+                        href={`?tool=${id}#workspace`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          openTool(id);
+                        }}
+                        className="text-slate-700 transition-colors hover:text-blue-700 hover:underline dark:text-slate-300 dark:hover:text-blue-400"
+                      >
+                        {lang === 'bn' ? tool.titleBn : tool.titleEn}
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            {/* Footer Tool Links Column 3 */}
+            <div className="md:col-span-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                {lang === 'bn' ? 'টেক্সট ও সিকিউরিটি' : 'Text & Security'}
+              </p>
+              <ul className="mt-3 space-y-2 text-sm">
+                {FOOTER_TEXT_SEC.map((id) => {
+                  const tool = toolById.get(id);
+                  if (!tool) return null;
+                  return (
+                    <li key={id}>
+                      <a
+                        href={`?tool=${id}#workspace`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          openTool(id);
+                        }}
+                        className="text-slate-700 transition-colors hover:text-blue-700 hover:underline dark:text-slate-300 dark:hover:text-blue-400"
+                      >
+                        {lang === 'bn' ? tool.titleBn : tool.titleEn}
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-5 text-xs font-medium text-slate-600 dark:text-slate-400">
-            <button
-              type="button"
-              onClick={() => setLegalDoc('privacy')}
-              className="hover:text-slate-900 hover:underline dark:hover:text-white"
-            >
-              {t.footer.privacy}
-            </button>
-            <button
-              type="button"
-              onClick={() => setLegalDoc('terms')}
-              className="hover:text-slate-900 hover:underline dark:hover:text-white"
-            >
-              {t.footer.terms}
-            </button>
-            <button
-              type="button"
-              onClick={() => setLegalDoc('dmca')}
-              className="hover:text-slate-900 hover:underline dark:hover:text-white"
-            >
-              {t.footer.dmca}
-            </button>
+
+          <div className="mt-8 flex flex-col items-start justify-between gap-4 border-t border-slate-200 pt-6 sm:flex-row sm:items-center dark:border-slate-800">
+            <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              {t.footer.copyright}
+            </p>
+            <div className="flex flex-wrap items-center gap-5 text-xs font-semibold text-slate-700 dark:text-slate-200">
+              <button
+                type="button"
+                onClick={() => setLegalDoc('privacy')}
+                className="hover:text-blue-700 hover:underline dark:hover:text-blue-400"
+              >
+                {t.footer.privacy}
+              </button>
+              <button
+                type="button"
+                onClick={() => setLegalDoc('terms')}
+                className="hover:text-blue-700 hover:underline dark:hover:text-blue-400"
+              >
+                {t.footer.terms}
+              </button>
+              <button
+                type="button"
+                onClick={() => setLegalDoc('dmca')}
+                className="hover:text-blue-700 hover:underline dark:hover:text-blue-400"
+              >
+                {t.footer.dmca}
+              </button>
+            </div>
           </div>
         </div>
       </footer>
 
-      {/* Mobile Bottom Navigation Bar: Color-Coded Quick Tools + Sidebar Menu Button */}
+      {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-40 grid h-14 grid-cols-5 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden dark:border-slate-800 dark:bg-[#0C1220]/95"
+        className="fixed inset-x-0 bottom-0 z-40 grid h-14 grid-cols-5 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden dark:border-slate-800 dark:bg-[#0B111E]/95"
       >
         <button
           type="button"
           onClick={() => openTool('image')}
           className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
             activeTool === 'image'
-              ? 'text-indigo-700 dark:text-indigo-400'
+              ? 'text-blue-700 dark:text-blue-400'
               : 'text-slate-600 dark:text-slate-400'
           }`}
         >
           {activeTool === 'image' && (
-            <span className="absolute top-0 h-0.5 w-6 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+            <span className="absolute top-0 h-0.5 w-6 rounded-full bg-blue-600 dark:bg-blue-400" />
           )}
           <ImageIcon className="h-4 w-4" />
           <span className="max-w-[64px] truncate">{lang === 'bn' ? 'ছবি' : 'Photo'}</span>
@@ -436,12 +607,12 @@ export default function App() {
           onClick={() => openTool('pdf')}
           className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
             activeTool === 'pdf'
-              ? 'text-violet-700 dark:text-violet-400'
+              ? 'text-blue-700 dark:text-blue-400'
               : 'text-slate-600 dark:text-slate-400'
           }`}
         >
           {activeTool === 'pdf' && (
-            <span className="absolute top-0 h-0.5 w-6 rounded-full bg-violet-600 dark:bg-violet-400" />
+            <span className="absolute top-0 h-0.5 w-6 rounded-full bg-blue-600 dark:bg-blue-400" />
           )}
           <FileText className="h-4 w-4" />
           <span className="max-w-[64px] truncate">PDF</span>
@@ -451,12 +622,12 @@ export default function App() {
           onClick={() => openTool('qr')}
           className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
             activeTool === 'qr'
-              ? 'text-emerald-700 dark:text-emerald-400'
+              ? 'text-blue-700 dark:text-blue-400'
               : 'text-slate-600 dark:text-slate-400'
           }`}
         >
           {activeTool === 'qr' && (
-            <span className="absolute top-0 h-0.5 w-6 rounded-full bg-emerald-600 dark:bg-emerald-400" />
+            <span className="absolute top-0 h-0.5 w-6 rounded-full bg-blue-600 dark:bg-blue-400" />
           )}
           <QrCode className="h-4 w-4" />
           <span className="max-w-[64px] truncate">QR</span>
@@ -466,12 +637,12 @@ export default function App() {
           onClick={() => openTool('age-calculator')}
           className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
             activeTool === 'age-calculator'
-              ? 'text-rose-600 dark:text-rose-400'
+              ? 'text-blue-700 dark:text-blue-400'
               : 'text-slate-600 dark:text-slate-400'
           }`}
         >
           {activeTool === 'age-calculator' && (
-            <span className="absolute top-0 h-0.5 w-6 rounded-full bg-rose-600 dark:bg-rose-400" />
+            <span className="absolute top-0 h-0.5 w-6 rounded-full bg-blue-600 dark:bg-blue-400" />
           )}
           <Cake className="h-4 w-4" />
           <span className="max-w-[64px] truncate">{lang === 'bn' ? 'বয়স' : 'Age'}</span>
@@ -518,8 +689,8 @@ export default function App() {
                 }}
                 placeholder={
                   lang === 'bn'
-                    ? 'যেমন: পাসপোর্ট, PDF, EMI, QR, বয়স...'
-                    : 'Jump to tool (e.g. Passport, PDF, EMI, QR, Age)...'
+                    ? 'যেমন: পাসপোর্ট, PDF, ইনভয়েস, EMI, QR, বয়স...'
+                    : 'Jump to tool (e.g. Passport, PDF, Invoice, EMI, QR, Age)...'
                 }
                 className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-white"
               />
@@ -535,7 +706,7 @@ export default function App() {
 
             <div className="max-h-[360px] overflow-y-auto p-2.5">
               {commandResults.length === 0 ? (
-                <p className="py-8 text-center text-xs text-slate-500">
+                <p className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
                   {lang === 'bn' ? 'কোনো টুল পাওয়া যায়নি' : 'No matching tool found.'}
                 </p>
               ) : (
@@ -566,7 +737,7 @@ export default function App() {
                             {lang === 'bn' ? tool.subtitleBn : tool.subtitleEn}
                           </span>
                         </span>
-                        <span className="hidden text-[11px] font-medium text-slate-400 sm:inline">
+                        <span className="hidden text-[11px] font-medium text-slate-500 sm:inline dark:text-slate-400">
                           {lang === 'bn' ? tool.categoryBn : tool.categoryEn}
                         </span>
                       </button>

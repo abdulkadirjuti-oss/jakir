@@ -66,7 +66,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({ docType, onClose }) => {
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900"
+            className="min-h-[40px] rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700"
           >
             Close
           </button>

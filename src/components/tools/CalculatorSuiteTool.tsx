@@ -229,7 +229,7 @@ export const CalculatorSuiteTool: React.FC<CalculatorSuiteToolProps> = ({ lang }
           </p>
         </div>
 
-        <div className="inline-flex flex-wrap gap-1 rounded-xl bg-teal-50 p-1 dark:bg-slate-800">
+        <div className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
           {(
             [
               { id: 'emi', label: lang === 'bn' ? 'লোন (EMI)' : 'Loan EMI' },
@@ -244,8 +244,8 @@ export const CalculatorSuiteTool: React.FC<CalculatorSuiteToolProps> = ({ lang }
               onClick={() => setMode(tab.id)}
               className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 mode === tab.id
-                  ? 'bg-teal-600 text-white shadow-xs dark:bg-teal-500'
-                  : 'text-slate-700 hover:text-slate-900 dark:text-slate-300'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
               }`}
             >
               {tab.label}
@@ -298,7 +298,7 @@ export const CalculatorSuiteTool: React.FC<CalculatorSuiteToolProps> = ({ lang }
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-teal-800 dark:text-teal-300">
+              <label className="block text-xs font-semibold text-blue-800 dark:text-blue-300">
                 {lang === 'bn' ? 'অতিরিক্ত মাসিক কিস্তি (ঐচ্ছিক)' : 'Extra Monthly Prepay'}
               </label>
               <input
@@ -307,17 +307,17 @@ export const CalculatorSuiteTool: React.FC<CalculatorSuiteToolProps> = ({ lang }
                 step={500}
                 value={extraMonthly}
                 onChange={(e) => setExtraMonthly(Math.max(0, Number(e.target.value)))}
-                className="mt-1.5 h-11 w-full rounded-xl border border-teal-300 bg-teal-50/40 px-3.5 font-mono text-sm tabular-nums text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                className="mt-1.5 h-11 w-full rounded-xl border border-blue-300 bg-blue-50/40 px-3.5 font-mono text-sm tabular-nums text-slate-900 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-xl border border-teal-200 bg-teal-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/60">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+            <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+              <p className="text-xs text-slate-600 dark:text-slate-400">
                 {lang === 'bn' ? 'মাসিক কিস্তি (EMI)' : 'Monthly EMI'}
               </p>
-              <p className="mt-1 font-mono text-xl font-bold tabular-nums text-teal-700 dark:text-teal-400">
+              <p className="mt-1 font-mono text-xl font-bold tabular-nums text-blue-700 dark:text-blue-400">
                 {Math.round(emi).toLocaleString('en-US')}
               </p>
             </div>
@@ -360,7 +360,7 @@ export const CalculatorSuiteTool: React.FC<CalculatorSuiteToolProps> = ({ lang }
               </span>
             </div>
             <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-amber-200 dark:bg-amber-950">
-              <div className="bg-teal-600 dark:bg-teal-500" style={{ width: `${principalPct}%` }} />
+              <div className="bg-blue-600 dark:bg-blue-500" style={{ width: `${principalPct}%` }} />
             </div>
           </div>
 
@@ -382,7 +382,7 @@ export const CalculatorSuiteTool: React.FC<CalculatorSuiteToolProps> = ({ lang }
                 <button
                   type="button"
                   onClick={handleExportAmortizationCsv}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-teal-700 hover:bg-slate-50 dark:border-slate-700 dark:text-teal-400"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-slate-50 dark:border-slate-700 dark:text-blue-400"
                 >
                   <Download className="h-3 w-3" />
                   <span>CSV</span>
@@ -439,9 +439,9 @@ export const CalculatorSuiteTool: React.FC<CalculatorSuiteToolProps> = ({ lang }
                 <button
                   type="button"
                   onClick={() => setSavingsKind('dps')}
-                  className={`rounded-lg text-xs font-semibold ${
+                  className={`rounded-lg text-xs font-semibold transition-colors ${
                     savingsKind === 'dps'
-                      ? 'bg-teal-600 text-white'
+                      ? 'bg-blue-600 text-white'
                       : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
@@ -450,9 +450,9 @@ export const CalculatorSuiteTool: React.FC<CalculatorSuiteToolProps> = ({ lang }
                 <button
                   type="button"
                   onClick={() => setSavingsKind('fdr')}
-                  className={`rounded-lg text-xs font-semibold ${
+                  className={`rounded-lg text-xs font-semibold transition-colors ${
                     savingsKind === 'fdr'
-                      ? 'bg-teal-600 text-white'
+                      ? 'bg-blue-600 text-white'
                       : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
@@ -527,11 +527,11 @@ export const CalculatorSuiteTool: React.FC<CalculatorSuiteToolProps> = ({ lang }
                 +{savingsResult.profit.toLocaleString('en-US')}
               </p>
             </div>
-            <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+            <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+              <p className="text-xs text-slate-600 dark:text-slate-400">
                 {lang === 'bn' ? 'মেয়াদ শেষে প্রাপ্তি (Maturity)' : 'Final Maturity Value'}
               </p>
-              <p className="mt-1 font-mono text-xl font-bold tabular-nums text-teal-700 dark:text-teal-400">
+              <p className="mt-1 font-mono text-xl font-bold tabular-nums text-blue-700 dark:text-blue-400">
                 {savingsResult.maturity.toLocaleString('en-US')}
               </p>
             </div>
@@ -685,11 +685,11 @@ export const CalculatorSuiteTool: React.FC<CalculatorSuiteToolProps> = ({ lang }
                 {Math.max(1200, dailyMaintainKcal - 400).toLocaleString('en-US')} kcal
               </p>
             </div>
-            <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+            <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+              <p className="text-xs text-slate-600 dark:text-slate-400">
                 {lang === 'bn' ? 'ওজন ধরে রাখতে' : 'Maintain (TDEE)'}
               </p>
-              <p className="mt-1 font-mono text-lg font-bold tabular-nums text-teal-700 dark:text-teal-400">
+              <p className="mt-1 font-mono text-lg font-bold tabular-nums text-blue-700 dark:text-blue-400">
                 {dailyMaintainKcal.toLocaleString('en-US')} kcal
               </p>
             </div>
@@ -772,11 +772,11 @@ export const CalculatorSuiteTool: React.FC<CalculatorSuiteToolProps> = ({ lang }
                   {vatAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </p>
               </div>
-              <div className="rounded-xl border border-teal-200 bg-teal-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/60">
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+              <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   {lang === 'bn' ? 'সর্বমোট পরিশোধ' : 'Final Price'}
                 </p>
-                <p className="mt-1 font-mono text-xl font-bold tabular-nums text-teal-700 dark:text-teal-400">
+                <p className="mt-1 font-mono text-xl font-bold tabular-nums text-blue-700 dark:text-blue-400">
                   {finalPayable.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </p>
               </div>

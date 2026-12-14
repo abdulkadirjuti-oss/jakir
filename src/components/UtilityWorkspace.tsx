@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AudioLines,
   Cake,
   Calculator,
   ChevronDown,
@@ -9,7 +8,6 @@ import {
   Film,
   Image as ImageIcon,
   KeyRound,
-  Languages,
   Menu,
   Moon,
   QrCode,
@@ -33,13 +31,9 @@ import { AgeCalculatorTool } from './tools/AgeCalculatorTool';
 import { CalculatorSuiteTool } from './tools/CalculatorSuiteTool';
 import { TextStudioTool } from './tools/TextStudioTool';
 import { PasswordGeneratorTool } from './tools/PasswordGeneratorTool';
-import { LiveTranslateTool } from './tools/LiveTranslateTool';
-import { LiveVoiceChatTool } from './tools/LiveVoiceChatTool';
 
 export type ActiveToolId =
   | 'image'
-  | 'live-translate'
-  | 'live-voice'
   | 'video'
   | 'yt-thumb'
   | 'pdf'
@@ -50,16 +44,67 @@ export type ActiveToolId =
   | 'text'
   | 'password';
 
+export type ToolCategoryEn =
+  | 'Image & Media'
+  | 'Documents'
+  | 'Business'
+  | 'Calculators'
+  | 'Text & Security';
+
+export interface ToolCategoryMeta {
+  key: ToolCategoryEn;
+  bn: string;
+  descEn: string;
+  descBn: string;
+  accentText: string;
+}
+
+export const TOOL_CATEGORIES: ToolCategoryMeta[] = [
+  {
+    key: 'Image & Media',
+    bn: 'ছবি ও মিডিয়া',
+    descEn: 'Passport cutouts, retouching, video frames, WAV audio & HD thumbnails.',
+    descBn: 'পাসপোর্ট ছবি, ব্যাকগ্রাউন্ড রিমুভ, ভিডিও ফ্রেম, WAV অডিও ও HD থাম্বনেইল।',
+    accentText: 'text-blue-700 dark:text-blue-400',
+  },
+  {
+    key: 'Documents',
+    bn: 'ডকুমেন্ট',
+    descEn: 'Convert images to PDF, merge files, split pages, rotate & watermark.',
+    descBn: 'ছবি থেকে PDF, মার্জ, স্প্লিট, পেজ সাজানো, রোটেট ও ওয়াটারমার্ক।',
+    accentText: 'text-indigo-700 dark:text-indigo-400',
+  },
+  {
+    key: 'Business',
+    bn: 'ব্যবসা ও বিলিং',
+    descEn: 'Printable A4 invoices, cash memos & custom QR code cards or stickers.',
+    descBn: 'দোকান ও ব্যবসার A4 ইনভয়েস, ক্যাশ মেমো ও কাস্টম QR কোড স্টিকার।',
+    accentText: 'text-emerald-700 dark:text-emerald-400',
+  },
+  {
+    key: 'Calculators',
+    bn: 'ক্যালকুলেটর',
+    descEn: 'Exact age, job eligibility, loan EMI prepay, DPS/FDR, BMI & VAT margin.',
+    descBn: 'নিখুঁত বয়স, চাকরির সীমা, লোন EMI, DPS/FDR, BMI ও লাভ-মার্জিন হিসাব।',
+    accentText: 'text-sky-700 dark:text-sky-400',
+  },
+  {
+    key: 'Text & Security',
+    bn: 'টেক্সট ও সিকিউরিটি',
+    descEn: 'Word counter, draft diff compare, crypto passwords, PINs & UUID keys.',
+    descBn: 'ওয়ার্ড কাউন্টার, টেক্সট Diff তুলনা, পাসওয়ার্ড, PIN ও UUID কী।',
+    accentText: 'text-slate-700 dark:text-slate-300',
+  },
+];
+
 export interface ToolDefinition {
   id: ActiveToolId;
-  categoryEn:
-    | 'AI Voice & Live'
-    | 'Image & Media'
-    | 'Documents & Business'
-    | 'Calculators & Text';
+  categoryEn: ToolCategoryEn;
   categoryBn: string;
   titleEn: string;
   titleBn: string;
+  shortLabelEn: string;
+  shortLabelBn: string;
   subtitleEn: string;
   subtitleBn: string;
   keywords: string;
@@ -75,12 +120,16 @@ export const TOOL_CATALOG: ToolDefinition[] = [
     categoryBn: 'ছবি ও মিডিয়া',
     titleEn: 'Photo & Passport Studio',
     titleBn: 'ছবি ও পাসপোর্ট স্টুডিও',
-    subtitleEn: 'AI background cutout, Photoshop retouch, passport & A4 print',
-    subtitleBn: 'AI ব্যাকগ্রাউন্ড রিমুভ, ফটোশপ রিটাচ, পাসপোর্ট ও A4 প্রিন্ট',
-    keywords: 'image photo ai remove background cutout erase restore brush retouch histogram highlights shadows vibrance smooth beauty color grading backdrop swap compress resize passport signature print sheet a4 direct print kb jpg png webp',
+    shortLabelEn: 'Photo & Passport',
+    shortLabelBn: 'ছবি ও পাসপোর্ট',
+    subtitleEn: 'AI background cutout, retouching, KB target, passport & A4 print sheet',
+    subtitleBn: 'AI ব্যাকগ্রাউন্ড রিমুভ, কালার রিটাচ, KB লিমিট, পাসপোর্ট ও A4 প্রিন্ট',
+    keywords:
+      'image photo ai remove background cutout erase restore brush retouch histogram highlights shadows vibrance smooth beauty color grading backdrop swap compress resize passport signature print sheet a4 direct print kb jpg png webp',
     icon: <ImageIcon className="h-4 w-4 shrink-0" />,
-    iconBoxClass: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300',
-    activeRowClass: 'bg-indigo-50/90 text-indigo-900 ring-1 ring-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-200 dark:ring-indigo-800',
+    iconBoxClass: 'bg-blue-50 text-blue-700 ring-1 ring-blue-200/70 dark:bg-blue-950/60 dark:text-blue-300 dark:ring-blue-800/60',
+    activeRowClass:
+      'bg-blue-50/90 text-blue-950 ring-1 ring-blue-300 dark:bg-blue-950/60 dark:text-blue-100 dark:ring-blue-700',
   },
   {
     id: 'video',
@@ -88,151 +137,145 @@ export const TOOL_CATALOG: ToolDefinition[] = [
     categoryBn: 'ছবি ও মিডিয়া',
     titleEn: 'Video Frame & Audio',
     titleBn: 'ভিডিও ফ্রেম ও অডিও',
-    subtitleEn: '±1f stepping, 4-frame burst, waveform & WAV mastering',
-    subtitleBn: '১ ফ্রেম স্টেপ, ৪-ফ্রেম বাস্ট, ওয়েভফর্ম ও WAV মাস্টারিং',
+    shortLabelEn: 'Video & Audio',
+    shortLabelBn: 'ভিডিও ও অডিও',
+    subtitleEn: '±1f frame stepping, 4-frame burst snapshots, waveform & WAV mastering',
+    subtitleBn: '১ ফ্রেম স্টেপ, ৪-ফ্রেম বাস্ট, ওয়েভফর্ম দেখে WAV অডিও মাস্টারিং',
     keywords: 'video frame capture burst snapshot audio waveform extract trim fade normalize wav mp4',
     icon: <Film className="h-4 w-4 shrink-0" />,
-    iconBoxClass: 'bg-sky-100 text-sky-700 dark:bg-sky-950/70 dark:text-sky-300',
-    activeRowClass: 'bg-sky-50/90 text-sky-900 ring-1 ring-sky-200 dark:bg-sky-950/60 dark:text-sky-200 dark:ring-sky-800',
+    iconBoxClass: 'bg-sky-50 text-sky-700 ring-1 ring-sky-200/70 dark:bg-sky-950/60 dark:text-sky-300 dark:ring-sky-800/60',
+    activeRowClass:
+      'bg-blue-50/90 text-blue-950 ring-1 ring-blue-300 dark:bg-blue-950/60 dark:text-blue-100 dark:ring-blue-700',
   },
   {
     id: 'yt-thumb',
     categoryEn: 'Image & Media',
     categoryBn: 'ছবি ও মিডিয়া',
     titleEn: 'YT HD Thumbnails',
-    titleBn: 'YouTube থাম্বনেইল',
-    subtitleEn: 'Ratio auto-crop, focal anchor, vibrant boost & preview',
-    subtitleBn: 'ভিডিও রেশিও ক্রপ, ফোকাল অ্যাঙ্কর, কালার বুস্ট ও প্রিভিউ',
+    titleBn: 'YT HD থাম্বনেইল',
+    shortLabelEn: 'YT Thumbnails',
+    shortLabelBn: 'YT থাম্বনেইল',
+    subtitleEn: 'Auto aspect-ratio crop, focal anchor, vibrant boost & JPG/PNG/WebP export',
+    subtitleBn: 'ভিডিও রেশিও ক্রপ, ফোকাল অ্যাঙ্কর, কালার বুস্ট ও HD প্রিভিউ',
     keywords: 'youtube shorts thumbnail hd cover crop anchor jpg png webp url ratio',
     icon: <Youtube className="h-4 w-4 shrink-0" />,
-    iconBoxClass: 'bg-red-100 text-red-600 dark:bg-red-950/70 dark:text-red-300',
-    activeRowClass: 'bg-red-50/90 text-red-900 ring-1 ring-red-200 dark:bg-red-950/60 dark:text-red-200 dark:ring-red-800',
+    iconBoxClass: 'bg-rose-50 text-rose-700 ring-1 ring-rose-200/70 dark:bg-rose-950/60 dark:text-rose-300 dark:ring-rose-800/60',
+    activeRowClass:
+      'bg-blue-50/90 text-blue-950 ring-1 ring-blue-300 dark:bg-blue-950/60 dark:text-blue-100 dark:ring-blue-700',
   },
   {
     id: 'pdf',
-    categoryEn: 'Documents & Business',
-    categoryBn: 'ডকুমেন্ট ও ব্যবসা',
+    categoryEn: 'Documents',
+    categoryBn: 'ডকুমেন্ট',
     titleEn: 'PDF Document Studio',
     titleBn: 'PDF ডকুমেন্ট স্টুডিও',
-    subtitleEn: 'Image→PDF, Merge, Split, Organize pages & Tiled Watermark',
-    subtitleBn: 'ছবি→PDF, মার্জ, স্প্লিট, পেজ সাজানো, রোটেট ও ওয়াটারমার্ক',
+    shortLabelEn: 'PDF Studio',
+    shortLabelBn: 'PDF স্টুডিও',
+    subtitleEn: 'Images to PDF, merge, split ranges, reorder pages, rotate & watermark',
+    subtitleBn: 'ছবি থেকে PDF, মার্জ, স্প্লিট, পেজ সাজানো, রোটেট ও ওয়াটারমার্ক',
     keywords: 'pdf merge split organize extract rotate watermark jpg png document a4 letter',
     icon: <FileText className="h-4 w-4 shrink-0" />,
-    iconBoxClass: 'bg-violet-100 text-violet-700 dark:bg-violet-950/70 dark:text-violet-300',
-    activeRowClass: 'bg-violet-50/90 text-violet-900 ring-1 ring-violet-200 dark:bg-violet-950/60 dark:text-violet-200 dark:ring-violet-800',
+    iconBoxClass: 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200/70 dark:bg-indigo-950/60 dark:text-indigo-300 dark:ring-indigo-800/60',
+    activeRowClass:
+      'bg-blue-50/90 text-blue-950 ring-1 ring-blue-300 dark:bg-blue-950/60 dark:text-blue-100 dark:ring-blue-700',
   },
   {
     id: 'invoice',
-    categoryEn: 'Documents & Business',
-    categoryBn: 'ডকুমেন্ট ও ব্যবসা',
+    categoryEn: 'Business',
+    categoryBn: 'ব্যবসা ও বিলিং',
     titleEn: 'Invoice & Cash Memo',
     titleBn: 'ইনভয়েস ও ক্যাশ মেমো',
-    subtitleEn: 'Live A4 preview, shop logo, brand theme & PDF',
-    subtitleBn: 'লাইভ A4 প্রিভিউ, শপ লোগো, ব্র্যান্ড রঙ ও PDF',
+    shortLabelEn: 'Invoice & Memo',
+    shortLabelBn: 'ইনভয়েস বিল',
+    subtitleEn: 'Live A4 preview, shop logo, tax/discount, PAID stamp & watermark-free PDF',
+    subtitleBn: 'লাইভ A4 প্রিভিউ, শপ লোগো, ব্র্যান্ড রঙ, ট্যাক্স ও ফ্রি PDF ডাউনলোড',
     keywords: 'invoice bill cash memo receipt live preview logo pdf png bdt usd tax paid profile',
     icon: <Receipt className="h-4 w-4 shrink-0" />,
-    iconBoxClass: 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300',
-    activeRowClass: 'bg-amber-50/90 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:ring-amber-800',
+    iconBoxClass: 'bg-amber-50 text-amber-700 ring-1 ring-amber-200/70 dark:bg-amber-950/60 dark:text-amber-300 dark:ring-amber-800/60',
+    activeRowClass:
+      'bg-blue-50/90 text-blue-950 ring-1 ring-blue-300 dark:bg-blue-950/60 dark:text-blue-100 dark:ring-blue-700',
   },
   {
     id: 'qr',
-    categoryEn: 'Documents & Business',
-    categoryBn: 'ডকুমেন্ট ও ব্যবসা',
+    categoryEn: 'Business',
+    categoryBn: 'ব্যবসা ও বিলিং',
     titleEn: 'QR Code Studio',
     titleBn: 'QR কোড স্টুডিও',
-    subtitleEn: 'Templates, custom dots, logo, SVG & 6-up sticker sheet',
-    subtitleBn: 'ডিজাইন টেমপ্লেট, ডট স্টাইল, লোগো, SVG ও স্টিকার শিট',
+    shortLabelEn: 'QR Studio',
+    shortLabelBn: 'QR কোড',
+    subtitleEn: 'Templates, custom dots, logo, vector SVG & 6-up A4 sticker sheet',
+    subtitleBn: 'ডিজাইন টেমপ্লেট, ডট স্টাইল, লোগো, ভেক্টর SVG ও ৬-আপ স্টিকার শিট',
     keywords: 'qr code wifi whatsapp vcard link png svg ecc template logo sticker print',
     icon: <QrCode className="h-4 w-4 shrink-0" />,
-    iconBoxClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300',
-    activeRowClass: 'bg-emerald-50/90 text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:ring-emerald-800',
+    iconBoxClass: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-800/60',
+    activeRowClass:
+      'bg-blue-50/90 text-blue-950 ring-1 ring-blue-300 dark:bg-blue-950/60 dark:text-blue-100 dark:ring-blue-700',
   },
   {
     id: 'age-calculator',
-    categoryEn: 'Calculators & Text',
-    categoryBn: 'ক্যালকুলেটর ও টেক্সট',
+    categoryEn: 'Calculators',
+    categoryBn: 'ক্যালকুলেটর',
     titleEn: 'Pro Age Calculator',
     titleBn: 'প্রফেশনাল বয়স ক্যালকুলেটর',
-    subtitleEn: 'Exact age, Govt/BCS limit, zodiac, leap days & PNG card',
+    shortLabelEn: 'Age Calculator',
+    shortLabelBn: 'বয়স ক্যালকুলেটর',
+    subtitleEn: 'Exact age, Govt/BCS job limit check, zodiac, leap days & PNG card',
     subtitleBn: 'নিখুঁত বয়স, সরকারি/BCS সীমা, রাশি, অধিবর্ষ ও PNG কার্ড',
     keywords: 'age calculator dob birthday job limit bcs zodiac leap milestone compare',
     icon: <Cake className="h-4 w-4 shrink-0" />,
-    iconBoxClass: 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300',
-    activeRowClass: 'bg-rose-50/90 text-rose-900 ring-1 ring-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:ring-rose-800',
+    iconBoxClass: 'bg-rose-50 text-rose-700 ring-1 ring-rose-200/70 dark:bg-rose-950/60 dark:text-rose-300 dark:ring-rose-800/60',
+    activeRowClass:
+      'bg-blue-50/90 text-blue-950 ring-1 ring-blue-300 dark:bg-blue-950/60 dark:text-blue-100 dark:ring-blue-700',
   },
   {
     id: 'calculators',
-    categoryEn: 'Calculators & Text',
-    categoryBn: 'ক্যালকুলেটর ও টেক্সট',
+    categoryEn: 'Calculators',
+    categoryBn: 'ক্যালকুলেটর',
     titleEn: 'Finance, EMI & BMI Suite',
     titleBn: 'লোন EMI, DPS ও স্বাস্থ্য হিসাব',
-    subtitleEn: 'EMI + Prepay CSV, DPS/FDR compound, BMI & Profit Margin',
-    subtitleBn: 'লোন EMI ও প্রিপে, DPS/FDR সেভিংস, BMI ও প্রফিট মার্জিন',
+    shortLabelEn: 'EMI & BMI Suite',
+    shortLabelBn: 'EMI ও BMI হিসাব',
+    subtitleEn: 'Loan EMI + prepay CSV, DPS/FDR compound savings, BMI & profit margin',
+    subtitleBn: 'লোন EMI ও প্রিপে CSV, DPS/FDR সঞ্চয়, BMI ও প্রফিট মার্জিন',
     keywords: 'emi amortization prepay loan dps fdr compound interest bmi bmr margin markup vat calculator',
     icon: <Calculator className="h-4 w-4 shrink-0" />,
-    iconBoxClass: 'bg-teal-100 text-teal-700 dark:bg-teal-950/70 dark:text-teal-300',
-    activeRowClass: 'bg-teal-50/90 text-teal-900 ring-1 ring-teal-200 dark:bg-teal-950/60 dark:text-teal-200 dark:ring-teal-800',
+    iconBoxClass: 'bg-teal-50 text-teal-700 ring-1 ring-teal-200/70 dark:bg-teal-950/60 dark:text-teal-300 dark:ring-teal-800/60',
+    activeRowClass:
+      'bg-blue-50/90 text-blue-950 ring-1 ring-blue-300 dark:bg-blue-950/60 dark:text-blue-100 dark:ring-blue-700',
   },
   {
     id: 'text',
-    categoryEn: 'Calculators & Text',
-    categoryBn: 'ক্যালকুলেটর ও টেক্সট',
+    categoryEn: 'Text & Security',
+    categoryBn: 'টেক্সট ও সিকিউরিটি',
     titleEn: 'Word & Text Studio',
     titleBn: 'ওয়ার্ড ও টেক্সট স্টুডিও',
-    subtitleEn: 'Undo history, Text Diff compare, keywords & extractors',
-    subtitleBn: 'Undo ইতিহাস, টেক্সট Diff তুলনা, কিওয়ার্ড ও এক্সট্র্যাক্টর',
+    shortLabelEn: 'Word & Text',
+    shortLabelBn: 'ওয়ার্ড ও টেক্সট',
+    subtitleEn: 'Undo history, Text Diff compare, keyword frequency & email/URL extractors',
+    subtitleBn: 'Undo ইতিহাস, টেক্সট Diff তুলনা, কিওয়ার্ড ও ইমেইল/URL এক্সট্র্যাক্টর',
     keywords: 'word counter find replace diff compare keywords extract email url slug text cleaner',
     icon: <Type className="h-4 w-4 shrink-0" />,
-    iconBoxClass: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950/70 dark:text-cyan-300',
-    activeRowClass: 'bg-cyan-50/90 text-cyan-900 ring-1 ring-cyan-200 dark:bg-cyan-950/60 dark:text-cyan-200 dark:ring-cyan-800',
-  },
-  {
-    id: 'live-translate',
-    categoryEn: 'AI Voice & Live',
-    categoryBn: 'AI ভয়েস ও লাইভ',
-    titleEn: 'Live Speech Translator',
-    titleBn: 'লাইভ ভয়েস ট্রান্সলেটর',
-    subtitleEn: 'Real-time speech-to-speech translation across 70+ languages',
-    subtitleBn: '৭০+ ভাষায় তাৎক্ষণিক লাইভ কথা থেকে কথা অনুবাদ ও ট্রান্সক্রিপ্ট',
-    keywords: 'live translate speech voice translator realtime bengali english arabic hindi spanish language interpreter',
-    icon: <Languages className="h-4 w-4 shrink-0" />,
-    iconBoxClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300',
-    activeRowClass: 'bg-emerald-50/90 text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:ring-emerald-800',
-  },
-  {
-    id: 'live-voice',
-    categoryEn: 'AI Voice & Live',
-    categoryBn: 'AI ভয়েস ও লাইভ',
-    titleEn: 'Live Voice Conversations',
-    titleBn: 'লাইভ ভয়েস কথোপকথন',
-    subtitleEn: 'Natural two-way AI voice chat, coach & interactive assistant',
-    subtitleBn: 'সরাসরি মাইক্রোফোনে দুই-মুখী AI ভয়েস কথা ও তাৎক্ষণিক উত্তর',
-    keywords: 'live voice chat assistant talk audio conversation coach tutor realtime microphone',
-    icon: <AudioLines className="h-4 w-4 shrink-0" />,
-    iconBoxClass: 'bg-violet-100 text-violet-700 dark:bg-violet-950/70 dark:text-violet-300',
-    activeRowClass: 'bg-violet-50/90 text-violet-900 ring-1 ring-violet-200 dark:bg-violet-950/60 dark:text-violet-200 dark:ring-violet-800',
+    iconBoxClass: 'bg-cyan-50 text-cyan-700 ring-1 ring-cyan-200/70 dark:bg-cyan-950/60 dark:text-cyan-300 dark:ring-cyan-800/60',
+    activeRowClass:
+      'bg-blue-50/90 text-blue-950 ring-1 ring-blue-300 dark:bg-blue-950/60 dark:text-blue-100 dark:ring-blue-700',
   },
   {
     id: 'password',
-    categoryEn: 'Calculators & Text',
-    categoryBn: 'ক্যালকুলেটর ও টেক্সট',
+    categoryEn: 'Text & Security',
+    categoryBn: 'টেক্সট ও সিকিউরিটি',
     titleEn: 'Password, Passphrase & Keys',
     titleBn: 'পাসওয়ার্ড, ফ্রেজ ও UUID কী',
-    subtitleEn: 'Crypto passwords, passphrases, PINs, UUID v4 & strength audit',
-    subtitleBn: 'পাসওয়ার্ড, ফ্রেজ, PIN, UUID v4/চাবি ও স্ট্রেংথ চেকার',
+    shortLabelEn: 'Password & Keys',
+    shortLabelBn: 'পাসওয়ার্ড ও কী',
+    subtitleEn: 'Web Crypto passwords, passphrases, PINs, UUID v4/hex keys & strength audit',
+    subtitleBn: 'নিরাপদ পাসওয়ার্ড, ফ্রেজ, PIN, UUID v4/চাবি ও অফলাইন স্ট্রেংথ অডিট',
     keywords: 'password passphrase pin uuid hex key strength audit generator security crypto',
     icon: <KeyRound className="h-4 w-4 shrink-0" />,
-    iconBoxClass: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-950/70 dark:text-fuchsia-300',
-    activeRowClass: 'bg-fuchsia-50/90 text-fuchsia-900 ring-1 ring-fuchsia-200 dark:bg-fuchsia-950/60 dark:text-fuchsia-200 dark:ring-fuchsia-800',
+    iconBoxClass: 'bg-slate-100 text-slate-700 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700',
+    activeRowClass:
+      'bg-blue-50/90 text-blue-950 ring-1 ring-blue-300 dark:bg-blue-950/60 dark:text-blue-100 dark:ring-blue-700',
   },
 ];
-
-const CATEGORIES = [
-  { key: 'AI Voice & Live', bn: 'AI ভয়েস ও লাইভ', accentDot: 'text-emerald-600 dark:text-emerald-400' },
-  { key: 'Image & Media', bn: 'ছবি ও মিডিয়া', accentDot: 'text-indigo-600 dark:text-indigo-400' },
-  { key: 'Documents & Business', bn: 'ডকুমেন্ট ও ব্যবসা', accentDot: 'text-violet-600 dark:text-violet-400' },
-  { key: 'Calculators & Text', bn: 'ক্যালকুলেটর ও টেক্সট', accentDot: 'text-rose-600 dark:text-rose-400' },
-] as const;
 
 interface UtilityWorkspaceProps {
   lang: Language;
@@ -347,6 +390,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
         t.titleBn.toLowerCase().includes(q) ||
         t.subtitleEn.toLowerCase().includes(q) ||
         t.subtitleBn.toLowerCase().includes(q) ||
+        t.categoryEn.toLowerCase().includes(q) ||
         t.keywords.includes(q)
     );
   }, [searchQuery]);
@@ -357,10 +401,6 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
     switch (activeTool) {
       case 'image':
         return <ImageCompressorTool lang={lang} onRequestDownload={handleRequestDownload} />;
-      case 'live-translate':
-        return <LiveTranslateTool lang={lang} onRequestDownload={handleRequestDownload} />;
-      case 'live-voice':
-        return <LiveVoiceChatTool lang={lang} onRequestDownload={handleRequestDownload} />;
       case 'video':
         return <VideoToolsPanel lang={lang} onRequestDownload={handleRequestDownload} />;
       case 'yt-thumb':
@@ -391,103 +431,112 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
       .filter((t): t is ToolDefinition => Boolean(t));
 
     return (
-    <div className="space-y-4">
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-        <input
-          type="search"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder={lang === 'bn' ? 'টুল খুঁজুন...' : 'Search tools...'}
-          className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-2.5 text-xs text-slate-900 focus:border-indigo-600 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
-        />
-      </div>
-
-      {!searchQuery.trim() && quickRecent.length > 0 && (
-        <div className="space-y-1.5">
-          <p className="px-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">
-            {lang === 'bn' ? 'সাম্প্রতিক টুলস' : 'Recently Used'}
-          </p>
-          <div className="grid grid-cols-2 gap-1.5">
-            {quickRecent.slice(0, 2).map((tool) => (
-              <button
-                key={`recent-${tool.id}`}
-                type="button"
-                onClick={() => {
-                  onSelectTool(tool.id);
-                  if (onPick) onPick();
-                }}
-                className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/70 px-2 py-1.5 text-left text-[11px] font-semibold text-slate-700 transition-colors hover:border-indigo-300 hover:bg-indigo-50/60 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:border-indigo-800 dark:hover:bg-indigo-950/40"
-              >
-                <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${tool.iconBoxClass}`}>
-                  {tool.icon}
-                </span>
-                <span className="truncate">{lang === 'bn' ? tool.titleBn : tool.titleEn}</span>
-              </button>
-            ))}
-          </div>
+      <div className="space-y-4">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={lang === 'bn' ? 'টুল খুঁজুন...' : 'Filter tools...'}
+            aria-label={lang === 'bn' ? 'টুল খুঁজুন' : 'Filter tools'}
+            className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-2.5 text-xs text-slate-900 transition-colors focus:border-blue-600 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white dark:focus:border-blue-500"
+          />
         </div>
-      )}
 
-      {CATEGORIES.map((cat) => {
-        const catTools = filteredTools.filter((t) => t.categoryEn === cat.key);
-        if (catTools.length === 0) return null;
-        return (
-          <div key={cat.key} className="space-y-1.5">
-            <p className={`px-2 text-[11px] font-bold ${cat.accentDot}`}>
-              {lang === 'bn' ? cat.bn : cat.key}
+        {!searchQuery.trim() && quickRecent.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="px-2 text-[11px] font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+              {lang === 'bn' ? 'সাম্প্রতিক' : 'Recent'}
             </p>
-            <div className="space-y-1">
-              {catTools.map((tool) => {
-                const active = tool.id === activeTool;
-                return (
-                  <button
-                    key={tool.id}
-                    type="button"
-                    onClick={() => {
-                      onSelectTool(tool.id);
-                      if (onPick) onPick();
-                    }}
-                    className={`flex min-h-[46px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-all ${
-                      active
-                        ? tool.activeRowClass
-                        : 'text-slate-700 hover:bg-slate-100/80 dark:text-slate-300 dark:hover:bg-slate-800/70'
-                    }`}
+            <div className="grid grid-cols-2 gap-1.5">
+              {quickRecent.slice(0, 2).map((tool) => (
+                <button
+                  key={`recent-${tool.id}`}
+                  type="button"
+                  onClick={() => {
+                    onSelectTool(tool.id);
+                    if (onPick) onPick();
+                  }}
+                  className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/70 px-2 py-1.5 text-left text-[11px] font-semibold text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50/60 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:border-blue-800 dark:hover:bg-blue-950/40"
+                >
+                  <span
+                    className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${tool.iconBoxClass}`}
                   >
-                    <span
-                      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${tool.iconBoxClass}`}
-                    >
-                      {tool.icon}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-xs font-bold">
-                        {lang === 'bn' ? tool.titleBn : tool.titleEn}
-                      </span>
-                      <span className="mt-0.5 block truncate text-[11px] text-slate-500 dark:text-slate-400">
-                        {lang === 'bn' ? tool.subtitleBn : tool.subtitleEn}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
+                    {tool.icon}
+                  </span>
+                  <span className="truncate">
+                    {lang === 'bn' ? tool.shortLabelBn : tool.shortLabelEn}
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
-        );
-      })}
+        )}
 
-      {filteredTools.length === 0 && (
-        <p className="px-2 py-4 text-center text-xs text-slate-500">
-          {lang === 'bn' ? 'কোনো টুল পাওয়া যায়নি' : 'No tools match your search.'}
-        </p>
-      )}
-    </div>
+        {TOOL_CATEGORIES.map((cat) => {
+          const catTools = filteredTools.filter((t) => t.categoryEn === cat.key);
+          if (catTools.length === 0) return null;
+          return (
+            <div key={cat.key} className="space-y-1">
+              <p className={`px-2 text-[11px] font-bold tracking-wide uppercase ${cat.accentText}`}>
+                {lang === 'bn' ? cat.bn : cat.key}
+              </p>
+              <div className="space-y-1">
+                {catTools.map((tool) => {
+                  const active = tool.id === activeTool;
+                  return (
+                    <button
+                      key={tool.id}
+                      type="button"
+                      onClick={() => {
+                        onSelectTool(tool.id);
+                        if (onPick) onPick();
+                      }}
+                      className={`flex min-h-[46px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors ${
+                        active
+                          ? tool.activeRowClass
+                          : 'text-slate-700 hover:bg-slate-100/80 dark:text-slate-300 dark:hover:bg-slate-800/70'
+                      }`}
+                    >
+                      <span
+                        className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${tool.iconBoxClass}`}
+                      >
+                        {tool.icon}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-bold">
+                          {lang === 'bn' ? tool.titleBn : tool.titleEn}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[11px] text-slate-500 dark:text-slate-400">
+                          {lang === 'bn' ? tool.subtitleBn : tool.subtitleEn}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+
+        {filteredTools.length === 0 && (
+          <p className="px-2 py-4 text-center text-xs text-slate-500">
+            {lang === 'bn' ? 'কোনো টুল পাওয়া যায়নি' : 'No tools match your search.'}
+          </p>
+        )}
+      </div>
     );
   };
 
   return (
-    <section id="workspace" className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
-      {/* Studio Control Bar: Color-Coded H1 on Left | Language + Theme on Right */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white/95 px-4 py-3.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/95">
+    <section
+      id="workspace"
+      aria-label={lang === 'bn' ? 'সক্রিয় ইউটিলিটি ওয়ার্কবেঞ্চ' : 'Active Utility Workbench'}
+      className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8"
+    >
+      {/* Unified Tool Header & Controls */}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900">
         <div className="flex min-w-0 items-center gap-3">
           <span
             className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${currentToolDef.iconBoxClass}`}
@@ -495,7 +544,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
             {currentToolDef.icon}
           </span>
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
               <span className="font-semibold text-slate-700 dark:text-slate-300">KitFlow</span>
               <span aria-hidden="true">/</span>
               <span className="hidden sm:inline">
@@ -504,16 +553,16 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
               <span aria-hidden="true" className="hidden sm:inline">
                 /
               </span>
-              <span className="truncate font-semibold text-indigo-700 dark:text-indigo-400">
+              <span className="truncate font-semibold text-blue-700 dark:text-blue-400">
                 {lang === 'bn' ? currentToolDef.titleBn : currentToolDef.titleEn}
               </span>
             </div>
-            <h1 className="mt-0.5 truncate text-base font-bold tracking-tight text-slate-900 sm:text-lg dark:text-white">
+            <h2 className="mt-0.5 truncate text-base font-bold tracking-tight text-slate-900 sm:text-lg dark:text-white">
               {lang === 'bn' ? currentToolDef.titleBn : currentToolDef.titleEn}
               <span className="ml-2 hidden text-xs font-normal text-slate-500 md:inline dark:text-slate-400">
                 — {lang === 'bn' ? currentToolDef.subtitleBn : currentToolDef.subtitleEn}
               </span>
-            </h1>
+            </h2>
           </div>
         </div>
 
@@ -525,7 +574,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
               onClick={() => onLangChange('en')}
               className={`min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 lang === 'en'
-                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-2xs'
+                  ? 'bg-blue-600 text-white shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
               }`}
             >
@@ -536,7 +585,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
               onClick={() => onLangChange('bn')}
               className={`min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 lang === 'bn'
-                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-2xs'
+                  ? 'bg-blue-600 text-white shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
               }`}
             >
@@ -561,21 +610,21 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={lang === 'bn' ? 'সকল টুলস মেনু' : 'All Tools Menu'}
+          aria-label={lang === 'bn' ? 'সব টুলস মেনু' : 'All Tools Menu'}
           className="fixed inset-0 z-50 flex lg:hidden"
         >
           <div
             onClick={onCloseMobileDrawer}
             className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
           />
-          <aside className="relative z-10 flex h-full w-[308px] max-w-[86vw] flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0C1220]">
-            <div className="flex items-center justify-between border-b border-slate-200 bg-gradient-to-r from-blue-600/10 via-violet-600/10 to-rose-500/10 px-4 py-3.5 dark:border-slate-800">
+          <aside className="relative z-10 flex h-full w-[312px] max-w-[86vw] flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0B111E]">
+            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/90 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
               <div className="flex items-center gap-2">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-violet-600 text-white">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 text-white">
                   <Menu className="h-3.5 w-3.5" />
                 </span>
                 <span className="text-sm font-bold text-slate-900 dark:text-white">
-                  {lang === 'bn' ? 'সব টুলস মেনু' : 'All Tools Menu'}
+                  {lang === 'bn' ? 'সব ১০টি টুলস' : 'All 10 Tools'}
                 </span>
               </div>
               <button
@@ -588,7 +637,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3.5 pb-12">
+            <div className="flex-1 overflow-y-auto p-3.5 pb-14">
               {renderToolList(() => {
                 onCloseMobileDrawer();
                 const el = document.getElementById('workspace');
@@ -603,19 +652,19 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {desktopSidebarOpen && (
           <div className="hidden space-y-5 lg:col-span-3 lg:block">
-            <aside className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+            <aside className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900">
               <button
                 type="button"
                 onClick={() => setMenuListExpanded((prev) => !prev)}
                 aria-expanded={menuListExpanded}
-                className="flex min-h-[42px] w-full items-center justify-between rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 px-3 py-2 text-left text-xs font-bold text-white shadow-2xs transition-opacity hover:opacity-95"
+                className="flex min-h-[42px] w-full items-center justify-between rounded-xl bg-slate-900 px-3 py-2 text-left text-xs font-bold text-white transition-colors hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-500"
               >
                 <span className="flex items-center gap-2">
                   <Menu className="h-4 w-4" />
-                  <span>{lang === 'bn' ? 'সব টুলস মেনু' : 'All Tools Menu'}</span>
+                  <span>{lang === 'bn' ? 'সব টুলস মেনু' : 'All Tools'}</span>
                 </span>
                 <ChevronDown
-                  className={`h-4 w-4 transition-transform ${
+                  className={`h-4 w-4 transition-transform duration-200 ${
                     menuListExpanded ? 'rotate-180' : ''
                   }`}
                 />
@@ -633,7 +682,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
         )}
 
         {/* Active Tool Canvas */}
-        <div className={`space-y-5 ${desktopSidebarOpen ? 'lg:col-span-9' : 'lg:col-span-12'}`}>
+        <div className={`min-w-0 space-y-5 ${desktopSidebarOpen ? 'lg:col-span-9' : 'lg:col-span-12'}`}>
           <AdZoneStack
             zone="tool_top_banner"
             legacySlot={monetization.slots.tool_top_banner}
@@ -641,7 +690,10 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
             compact
           />
 
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs sm:p-7 dark:border-slate-800 dark:bg-slate-900">
+          <div
+            key={activeTool}
+            className="kit-reveal rounded-2xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-7 dark:border-slate-800 dark:bg-slate-900"
+          >
             {renderActiveTool()}
           </div>
 
@@ -713,7 +765,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
                     setPendingBlobDownload(null);
                     executeBlobDownload(dl.blob, dl.filename);
                   }}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>{tModal.downloadNow}</span>

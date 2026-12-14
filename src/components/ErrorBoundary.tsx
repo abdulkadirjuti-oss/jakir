@@ -28,7 +28,7 @@ export class ErrorBoundary extends React.Component<
           <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center dark:border-slate-800 dark:bg-slate-900">
             <h1 className="text-lg font-bold">Something went wrong</h1>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-              Please reload the page to continue using Ai Downloadar.
+              Please reload the page to continue using KitFlow.
             </p>
             <button
               type="button"

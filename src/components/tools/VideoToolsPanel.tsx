@@ -293,14 +293,14 @@ export const VideoToolsPanel: React.FC<VideoToolsPanelProps> = ({ lang, onReques
       </div>
 
       {!videoUrl ? (
-        <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-sky-200 bg-sky-50/30 px-6 py-10 text-center transition-colors hover:border-sky-500 hover:bg-sky-50/60 dark:border-slate-700 dark:bg-slate-950/50">
-          <Upload className="h-7 w-7 text-sky-600 dark:text-sky-400" />
+        <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 px-6 py-10 text-center transition-colors hover:border-blue-600 hover:bg-blue-50/40 dark:border-slate-700 dark:bg-slate-950/60 dark:hover:border-blue-500">
+          <Upload className="h-7 w-7 text-blue-600 dark:text-blue-400" />
           <p className="mt-2.5 text-sm font-semibold text-slate-900 dark:text-white">
             {lang === 'bn'
               ? 'ভিডিও ফাইল সিলেক্ট করুন (MP4, WebM, MOV)'
               : 'Tap to open a video file from your device'}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {lang === 'bn'
               ? 'কোনো আপলোড ছাড়াই সরাসরি ব্রাউজারে কাজ করে'
               : 'Instant local processing — no file size upload limit'}
@@ -395,7 +395,7 @@ export const VideoToolsPanel: React.FC<VideoToolsPanelProps> = ({ lang, onReques
               <button
                 type="button"
                 onClick={() => handleCaptureFrame('jpg')}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-700"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700"
               >
                 <Camera className="h-3.5 w-3.5" />
                 <span>JPG</span>
@@ -411,7 +411,7 @@ export const VideoToolsPanel: React.FC<VideoToolsPanelProps> = ({ lang, onReques
                 type="button"
                 disabled={burstBusy}
                 onClick={handleCaptureBurst}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-50 dark:border-sky-900 dark:bg-sky-950/50 dark:text-sky-300"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 disabled:opacity-50 dark:border-blue-900/60 dark:bg-blue-950/50 dark:text-blue-300"
               >
                 {burstBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Grid2x2 className="h-3.5 w-3.5" />}
                 <span>{lang === 'bn' ? '৪ ফ্রেম বার্স্ট' : '4-Frame Burst'}</span>
@@ -431,7 +431,7 @@ export const VideoToolsPanel: React.FC<VideoToolsPanelProps> = ({ lang, onReques
 
           {/* 4-Frame Burst Grid */}
           {burstFrames.length > 0 && (
-            <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50/40 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
+            <div className="space-y-2 rounded-xl border border-blue-200/80 bg-blue-50/40 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
               <p className="text-xs font-bold text-slate-900 dark:text-white">
                 {lang === 'bn'
                   ? '৪টি ধারাবাহিক ফ্রেম — সেরা শটটি ডাউনলোড করুন'
@@ -458,7 +458,7 @@ export const VideoToolsPanel: React.FC<VideoToolsPanelProps> = ({ lang, onReques
                             `Burst Frame #${i + 1} (${bf.w}×${bf.h})`
                           );
                         }}
-                        className="font-semibold text-sky-700 hover:underline dark:text-sky-400"
+                        className="font-semibold text-blue-700 hover:underline dark:text-blue-400"
                       >
                         {lang === 'bn' ? 'সেভ' : 'Save'}
                       </button>
@@ -563,7 +563,7 @@ export const VideoToolsPanel: React.FC<VideoToolsPanelProps> = ({ lang, onReques
                     type="checkbox"
                     checked={normalizeAudio}
                     onChange={(e) => setNormalizeAudio(e.target.checked)}
-                    className="h-3.5 w-3.5 accent-sky-600"
+                    className="h-3.5 w-3.5 accent-blue-600"
                   />
                   <span>{lang === 'bn' ? 'নরমালাইজ' : 'Normalize'}</span>
                 </label>
@@ -572,7 +572,7 @@ export const VideoToolsPanel: React.FC<VideoToolsPanelProps> = ({ lang, onReques
                     type="checkbox"
                     checked={monoMix}
                     onChange={(e) => setMonoMix(e.target.checked)}
-                    className="h-3.5 w-3.5 accent-sky-600"
+                    className="h-3.5 w-3.5 accent-blue-600"
                   />
                   <span>{lang === 'bn' ? 'মনো মিক্স' : 'Mono'}</span>
                 </label>
@@ -582,7 +582,7 @@ export const VideoToolsPanel: React.FC<VideoToolsPanelProps> = ({ lang, onReques
                   type="button"
                   disabled={extractingAudio}
                   onClick={handleExtractAudio}
-                  className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-600 to-blue-600 px-3 text-xs font-semibold text-white hover:from-sky-700 hover:to-blue-700 disabled:opacity-60"
+                  className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
                 >
                   {extractingAudio ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -629,7 +629,7 @@ export const VideoToolsPanel: React.FC<VideoToolsPanelProps> = ({ lang, onReques
                     `Video Frame (${capturedPreview.w}×${capturedPreview.h} ${capturedPreview.ext.toUpperCase()})`
                   );
                 }}
-                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-700"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>{lang === 'bn' ? 'থাম্বনেইল ডাউনলোড' : 'Save Snapshot'}</span>

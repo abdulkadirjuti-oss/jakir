@@ -196,14 +196,14 @@ export const TextStudioTool: React.FC<TextStudioToolProps> = ({ lang, onRequestD
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl bg-cyan-50 p-1 dark:bg-slate-800">
+        <div className="inline-flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
           <button
             type="button"
             onClick={() => setTab('editor')}
             className={`min-h-[36px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
               tab === 'editor'
-                ? 'bg-cyan-600 text-white shadow-xs'
-                : 'text-slate-700 dark:text-slate-300'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
             }`}
           >
             {lang === 'bn' ? 'এডিটর ও ফরম্যাটার' : 'Editor & Tools'}
@@ -213,8 +213,8 @@ export const TextStudioTool: React.FC<TextStudioToolProps> = ({ lang, onRequestD
             onClick={() => setTab('diff')}
             className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
               tab === 'diff'
-                ? 'bg-cyan-600 text-white shadow-xs'
-                : 'text-slate-700 dark:text-slate-300'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
             }`}
           >
             <FileDiff className="h-3.5 w-3.5" />
@@ -225,12 +225,12 @@ export const TextStudioTool: React.FC<TextStudioToolProps> = ({ lang, onRequestD
 
       {tab === 'editor' ? (
         <>
-          <div className="grid grid-cols-3 divide-x divide-slate-200 rounded-xl border border-slate-200 bg-slate-50 sm:grid-cols-6 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950/60">
+          <div className="grid grid-cols-2 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50 sm:grid-cols-3 sm:divide-x sm:divide-y-0 lg:grid-cols-6 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950/60">
             <div className="px-3.5 py-2.5">
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {lang === 'bn' ? 'শব্দ (Words)' : 'Words'}
               </p>
-              <p className="font-mono text-base font-bold tabular-nums text-cyan-700 dark:text-cyan-400">
+              <p className="font-mono text-base font-bold tabular-nums text-blue-700 dark:text-blue-400">
                 {words}
               </p>
             </div>
@@ -301,7 +301,7 @@ export const TextStudioTool: React.FC<TextStudioToolProps> = ({ lang, onRequestD
                   type="checkbox"
                   checked={caseSensitive}
                   onChange={(e) => setCaseSensitive(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-cyan-600"
+                  className="h-3.5 w-3.5 accent-blue-600"
                 />
                 <span className="whitespace-nowrap">Aa</span>
               </label>
@@ -312,7 +312,7 @@ export const TextStudioTool: React.FC<TextStudioToolProps> = ({ lang, onRequestD
                 type="button"
                 disabled={!findTerm || findMatchCount === 0}
                 onClick={handleReplaceAll}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-cyan-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-40"
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-40"
               >
                 <Replace className="h-3.5 w-3.5" />
                 <span>{lang === 'bn' ? 'সব বদলান' : 'Replace'}</span>
@@ -360,7 +360,7 @@ export const TextStudioTool: React.FC<TextStudioToolProps> = ({ lang, onRequestD
                 ? 'এখানে যেকোনো লেখা, তালিকা বা আর্টিকেল পেস্ট করুন অথবা লিখুন...'
                 : 'Paste or type any article, caption, code list, or document text here...'
             }
-            className="w-full rounded-xl border border-slate-300 bg-slate-50 p-4 text-sm leading-relaxed text-slate-900 focus:border-cyan-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+            className="w-full rounded-xl border border-slate-300 bg-slate-50 p-4 text-sm leading-relaxed text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
           />
 
           {topKeywords.length > 0 && (
@@ -370,7 +370,7 @@ export const TextStudioTool: React.FC<TextStudioToolProps> = ({ lang, onRequestD
               </span>
               {topKeywords.map(([word, count]) => (
                 <span key={word} className="font-mono text-slate-600 dark:text-slate-400">
-                  {word} <strong className="text-cyan-700 dark:text-cyan-400">({count})</strong>
+                  {word} <strong className="text-blue-700 dark:text-blue-400">({count})</strong>
                 </span>
               ))}
             </div>
@@ -412,7 +412,7 @@ export const TextStudioTool: React.FC<TextStudioToolProps> = ({ lang, onRequestD
                 type="button"
                 disabled={!text}
                 onClick={handleDownloadTxt}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-cyan-600 px-4 py-2 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-40"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-40"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>{lang === 'bn' ? '.TXT ডাউনলোড' : 'Export .TXT'}</span>
