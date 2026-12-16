@@ -583,6 +583,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
   const [splitPos, setSplitPos] = useState<number>(50);
   const [showHeadGuide, setShowHeadGuide] = useState<boolean>(false);
   const [checkerBg, setCheckerBg] = useState<boolean>(true);
+  const [showFramingControls, setShowFramingControls] = useState<boolean>(false);
 
   // Format & Size controls
   const [format, setFormat] = useState<'image/jpeg' | 'image/webp' | 'image/png'>('image/jpeg');
@@ -635,9 +636,9 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
   const [bgImageName, setBgImageName] = useState<string | null>(null);
   const [bgImageBlur, setBgImageBlur] = useState<number>(2);
   const [bgImageFit, setBgImageFit] = useState<'cover' | 'contain'>('cover');
-  const [maskFeather, setMaskFeather] = useState<number>(0.5);
+  const [maskFeather, setMaskFeather] = useState<number>(0.8);
   const [maskShrink, setMaskShrink] = useState<number>(0);
-  const [decontaminate, setDecontaminate] = useState<number>(90);
+  const [decontaminate, setDecontaminate] = useState<number>(75);
   const [magicTolerance, setMagicTolerance] = useState<number>(24);
   const [brushSize, setBrushSize] = useState<number>(28);
   const [aiBusy, setAiBusy] = useState<boolean>(false);
@@ -669,6 +670,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
   const [printFeedback, setPrintFeedback] = useState<string | null>(null);
 
   // Refs
+  const opaqueFormatRef = useRef<'image/jpeg' | 'image/webp'>('image/jpeg');
   const masksRef = useRef<Record<string, HTMLCanvasElement>>({});
   const maskUndoRef = useRef<Record<string, ImageData[]>>({});
   const uploadedBgUrlsRef = useRef<string[]>([]);
@@ -918,6 +920,9 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
 
   const applySnapshotState = useCallback(
     (snap: EditorSnapshot) => {
+      if (snap.format === 'image/jpeg' || snap.format === 'image/webp') {
+        opaqueFormatRef.current = snap.format;
+      }
       setFormat(snap.format);
       setQuality(snap.quality);
       setPreset(snap.preset);
@@ -1225,12 +1230,15 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
     setSharpen(0);
     setVignette(0);
     setBorderPx(0);
-    setMaskFeather(0.5);
+    const restoredFormat = format === 'image/png' ? opaqueFormatRef.current : format;
+    setFormat(restoredFormat);
+    setMaskFeather(0.8);
     setMaskShrink(0);
-    setDecontaminate(80);
+    setDecontaminate(75);
     setBackdropMode('original');
     setAiError(null);
     runCompression(items, {
+      format: restoredFormat,
       rotateDeg: 0,
       fineAngle: 0,
       zoom: 1,
@@ -1253,9 +1261,9 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       sharpen: 0,
       vignette: 0,
       borderPx: 0,
-      maskFeather: 0.5,
+      maskFeather: 0.8,
       maskShrink: 0,
-      decontaminate: 90,
+      decontaminate: 75,
       backdropMode: 'original',
     });
   };
@@ -1290,7 +1298,12 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       pushHistory();
       const targetMode: BackdropMode =
         desiredMode ?? (backdropMode === 'original' ? 'transparent' : backdropMode);
-      const nextFormat = targetMode === 'transparent' ? 'image/png' : format;
+      const nextFormat =
+        targetMode === 'transparent'
+          ? 'image/png'
+          : format === 'image/png'
+          ? opaqueFormatRef.current
+          : format;
       setBackdropMode(targetMode);
       if (nextFormat !== format) setFormat(nextFormat);
       if (targetMode === 'transparent') setCheckerBg(true);
@@ -1329,7 +1342,12 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
     }
 
     pushHistory();
-    const nextFmt = mode === 'transparent' ? 'image/png' : format;
+    const nextFmt =
+      mode === 'transparent'
+        ? 'image/png'
+        : format === 'image/png'
+        ? opaqueFormatRef.current
+        : format;
     setBackdropMode(mode);
     if (overrides.bgColor) setBgColor(overrides.bgColor);
     if (overrides.bgGradient) setBgGradient(overrides.bgGradient);
@@ -1358,8 +1376,10 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
     delete masksRef.current[activeItem.id];
     delete maskUndoRef.current[activeItem.id];
     setMaskVersion((v) => v + 1);
+    const nextFmt = format === 'image/png' ? opaqueFormatRef.current : format;
     setBackdropMode('original');
-    runCompression(items, { backdropMode: 'original' });
+    if (nextFmt !== format) setFormat(nextFmt);
+    runCompression(items, { backdropMode: 'original', format: nextFmt });
   };
 
   const handleUndoMaskStroke = () => {
@@ -2314,14 +2334,14 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
             </div>
 
             {/* Photoshop Rail + Darkroom Canvas Viewport */}
-            <div className="flex flex-col gap-3 sm:flex-row">
-              {/* Vertical Photoshop Tool Rail */}
-              <div className="flex flex-wrap items-center justify-start gap-1.5 rounded-xl border border-slate-200 bg-slate-900 p-1.5 sm:w-14 sm:flex-col dark:border-slate-800">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:gap-3">
+              {/* Vertical Photoshop Tool Rail (compact 1-row bar on phones) */}
+              <div className="flex flex-nowrap items-center justify-start gap-1.5 overflow-x-auto rounded-xl border border-slate-200 bg-slate-900 p-1.5 sm:w-14 sm:flex-col sm:overflow-visible dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setActiveTool('move')}
                   title={lang === 'bn' ? 'মুভ ও জুম (Drag Pan)' : 'Move / Pan Tool'}
-                  className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors sm:h-10 sm:w-10 ${
                     activeTool === 'move'
                       ? 'bg-blue-600 text-white shadow-sm'
                       : 'text-slate-400 hover:bg-slate-800 hover:text-white'
@@ -2334,7 +2354,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   type="button"
                   onClick={() => (activeTool === 'crop' ? setActiveTool('move') : openCropTool())}
                   title={lang === 'bn' ? 'ছবি ক্রপ করুন (Crop Image)' : 'Interactive Crop Image'}
-                  className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors sm:h-10 sm:w-10 ${
                     activeTool === 'crop'
                       ? 'bg-indigo-600 text-white shadow-sm'
                       : 'text-slate-400 hover:bg-slate-800 hover:text-white'
@@ -2351,7 +2371,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                     handleRunAiCutout();
                   }}
                   title={lang === 'bn' ? 'AI দিয়ে ব্যাকগ্রাউন্ড রিমুভ' : 'AI Remove Background'}
-                  className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-600 text-white transition-colors hover:bg-blue-500 disabled:opacity-50"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white transition-colors hover:bg-blue-500 disabled:opacity-50 sm:h-10 sm:w-10"
                 >
                   {aiBusy ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -2368,7 +2388,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                     setSplitCompare(false);
                   }}
                   title={lang === 'bn' ? 'ম্যাজিক ওয়ান্ড (১ ক্লিকে পকেট মুছুন)' : 'Magic Wand Click Eraser'}
-                  className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors sm:h-10 sm:w-10 ${
                     activeTool === 'magic-erase'
                       ? 'bg-amber-600 text-white shadow-sm'
                       : 'text-slate-400 hover:bg-slate-800 hover:text-white'
@@ -2385,7 +2405,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                     setSplitCompare(false);
                   }}
                   title={lang === 'bn' ? 'মুছার ব্রাশ (Erase Mask)' : 'Erase Background Brush'}
-                  className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors sm:h-10 sm:w-10 ${
                     activeTool === 'erase-brush'
                       ? 'bg-rose-600 text-white shadow-sm'
                       : 'text-slate-400 hover:bg-slate-800 hover:text-white'
@@ -2402,7 +2422,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                     setSplitCompare(false);
                   }}
                   title={lang === 'bn' ? 'ফেরানোর ব্রাশ (Restore Mask)' : 'Restore Subject Brush'}
-                  className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors sm:h-10 sm:w-10 ${
                     activeTool === 'restore-brush'
                       ? 'bg-emerald-600 text-white shadow-sm'
                       : 'text-slate-400 hover:bg-slate-800 hover:text-white'
@@ -2422,7 +2442,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                     runCompression(items, { rotateDeg: next });
                   }}
                   title={lang === 'bn' ? '৯০° ঘোরান' : 'Rotate 90°'}
-                  className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white sm:h-10 sm:w-10"
                 >
                   <RotateCw className="h-4 w-4" />
                 </button>
@@ -2436,7 +2456,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                     runCompression(items, { flipH: next });
                   }}
                   title={lang === 'bn' ? 'পাশাপাশি উল্টান' : 'Flip Horizontal'}
-                  className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors sm:h-10 sm:w-10 ${
                     flipH
                       ? 'bg-slate-700 text-white'
                       : 'text-slate-400 hover:bg-slate-800 hover:text-white'
@@ -2454,7 +2474,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                     runCompression(items, { flipV: next });
                   }}
                   title={lang === 'bn' ? 'উপর-নিচ উল্টান' : 'Flip Vertical'}
-                  className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors sm:h-10 sm:w-10 ${
                     flipV
                       ? 'bg-slate-700 text-white'
                       : 'text-slate-400 hover:bg-slate-800 hover:text-white'
@@ -2604,7 +2624,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   onPointerMove={handleViewportPointerMove}
                   onPointerUp={finishViewportPointerAction}
                   onPointerLeave={finishViewportPointerAction}
-                  className={`relative h-[340px] w-full select-none overflow-hidden rounded-2xl border border-slate-200 sm:h-[430px] dark:border-slate-800 ${
+                  className={`relative h-[270px] w-full select-none overflow-hidden rounded-2xl border border-slate-200 sm:h-[410px] dark:border-slate-800 ${
                     activeTool === 'move' && zoom <= 1.02 && preset === 'original'
                       ? 'touch-pan-y'
                       : 'touch-none'
@@ -2617,7 +2637,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   } ${
                     checkerBg && backdropMode === 'transparent'
                       ? 'bg-[linear-gradient(45deg,#cbd5e1_25%,transparent_25%,transparent_75%,#cbd5e1_75%,#cbd5e1),linear-gradient(45deg,#cbd5e1_25%,transparent_25%,transparent_75%,#cbd5e1_75%,#cbd5e1)] [background-position:0_0,8px_8px] [background-size:16px_16px] bg-white dark:bg-slate-900 dark:bg-[linear-gradient(45deg,#1e293b_25%,transparent_25%,transparent_75%,#1e293b_75%,#1e293b),linear-gradient(45deg,#1e293b_25%,transparent_25%,transparent_75%,#1e293b_75%,#1e293b)]'
-                      : 'bg-slate-200/80 dark:bg-slate-950'
+                      : 'bg-slate-100/70 dark:bg-slate-900'
                   }`}
                 >
                   {activeItem?.output && (
@@ -2817,92 +2837,109 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   </div>
                 )}
 
-                {/* Framing Bar: Zoom & Straighten */}
-                <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-950/60">
-                  <div>
-                    <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      <span className="inline-flex items-center gap-1">
-                        <ZoomIn className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                        <span>{lang === 'bn' ? 'জুম (Scale)' : 'Canvas Zoom'}</span>
-                      </span>
-                      <span className="font-mono tabular-nums">{zoom.toFixed(2)}×</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0.6}
-                      max={2.6}
-                      step={0.05}
-                      value={zoom}
-                      onChange={(e) => {
-                        const next = Number(e.target.value);
-                        setZoom(next);
-                        scheduleReprocess({ zoom: next });
-                      }}
-                      onMouseUp={() => {
-                        pushHistory();
-                        runCompression(items, { zoom });
-                      }}
-                      className="mt-1.5 w-full accent-blue-600"
-                    />
+                {/* 1-Tap Quick Output Size Strip + Collapsible Zoom/Tilt Toggle */}
+                <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-2 dark:border-slate-800 dark:bg-slate-950/60">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="px-1 text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                      {lang === 'bn' ? 'মাপ:' : 'Size:'}
+                    </span>
+                    {(
+                      [
+                        { id: 'original', en: 'Original', bn: 'আসল মাপ' },
+                        { id: 'passport_eu', en: 'Passport', bn: 'পাসপোর্ট' },
+                        { id: 'job_300', en: '300×300', bn: '300×300' },
+                        { id: 'visa_us', en: '600×600', bn: '600×600' },
+                      ] as const
+                    ).map((sz) => (
+                      <button
+                        key={sz.id}
+                        type="button"
+                        onClick={() => handleSelectDimensionPreset(sz.id)}
+                        className={`min-h-[30px] rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                          preset === sz.id
+                            ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                        }`}
+                      >
+                        {lang === 'bn' ? sz.bn : sz.en}
+                      </button>
+                    ))}
                   </div>
 
-                  <div>
-                    <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      <span>{lang === 'bn' ? 'সোজা করুন (Straighten)' : 'Straighten Angle'}</span>
-                      <span className="font-mono tabular-nums">
-                        {fineAngle > 0 ? `+${fineAngle}°` : `${fineAngle}°`}
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={-15}
-                      max={15}
-                      step={0.5}
-                      value={fineAngle}
-                      onChange={(e) => {
-                        const next = Number(e.target.value);
-                        setFineAngle(next);
-                        scheduleReprocess({ fineAngle: next });
-                      }}
-                      onMouseUp={() => {
-                        pushHistory();
-                        runCompression(items, { fineAngle });
-                      }}
-                      className="mt-1.5 w-full accent-blue-600"
-                    />
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowFramingControls((v) => !v)}
+                    className={`inline-flex min-h-[30px] items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                      showFramingControls || zoom !== 1 || fineAngle !== 0
+                        ? 'border-blue-600 bg-blue-50 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                    }`}
+                  >
+                    <ZoomIn className="h-3.5 w-3.5" />
+                    <span>{lang === 'bn' ? 'জুম / সোজা' : 'Zoom / Tilt'}</span>
+                  </button>
                 </div>
 
-                {/* 1-Tap Quick Output Size Strip (Original Full vs Passport / Job / Visa) */}
-                <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-2 dark:border-slate-800 dark:bg-slate-950/60">
-                  <span className="px-1 text-[11px] font-bold text-slate-600 dark:text-slate-400">
-                    {lang === 'bn' ? 'মাপ:' : 'Size:'}
-                  </span>
-                  {(
-                    [
-                      { id: 'original', en: 'Full Original', bn: 'আসল মাপ' },
-                      { id: 'passport_eu', en: 'Passport (413×531)', bn: 'পাসপোর্ট (413×531)' },
-                      { id: 'job_300', en: 'Job (300×300)', bn: 'চাকরি (300×300)' },
-                      { id: 'visa_us', en: 'Visa (600×600)', bn: 'ভিসা (600×600)' },
-                    ] as const
-                  ).map((sz) => (
-                    <button
-                      key={sz.id}
-                      type="button"
-                      onClick={() => handleSelectDimensionPreset(sz.id)}
-                      className={`min-h-[30px] rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                        preset === sz.id
-                          ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
-                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
-                      }`}
-                    >
-                      {lang === 'bn' ? sz.bn : sz.en}
-                    </button>
-                  ))}
-                </div>
+                {/* Collapsible Framing Bar: Zoom & Straighten */}
+                {showFramingControls && (
+                  <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-950/60">
+                    <div>
+                      <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        <span className="inline-flex items-center gap-1">
+                          <ZoomIn className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                          <span>{lang === 'bn' ? 'জুম (Scale)' : 'Canvas Zoom'}</span>
+                        </span>
+                        <span className="font-mono tabular-nums">{zoom.toFixed(2)}×</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.6}
+                        max={2.6}
+                        step={0.05}
+                        value={zoom}
+                        onChange={(e) => {
+                          const next = Number(e.target.value);
+                          setZoom(next);
+                          scheduleReprocess({ zoom: next });
+                        }}
+                        onMouseUp={() => {
+                          pushHistory();
+                          runCompression(items, { zoom });
+                        }}
+                        className="mt-1.5 w-full accent-blue-600"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        <span>{lang === 'bn' ? 'সোজা করুন (Straighten)' : 'Straighten Angle'}</span>
+                        <span className="font-mono tabular-nums">
+                          {fineAngle > 0 ? `+${fineAngle}°` : `${fineAngle}°`}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-15}
+                        max={15}
+                        step={0.5}
+                        value={fineAngle}
+                        onChange={(e) => {
+                          const next = Number(e.target.value);
+                          setFineAngle(next);
+                          scheduleReprocess({ fineAngle: next });
+                        }}
+                        onMouseUp={() => {
+                          pushHistory();
+                          runCompression(items, { fineAngle });
+                        }}
+                        className="mt-1.5 w-full accent-blue-600"
+                      />
+                    </div>
+                  </div>
+                )}
 
                 {/* Primary Export & Next Step CTAs */}
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="grid grid-cols-2 gap-2">
                   {activeItem?.output && (
                     <button
                       type="button"
@@ -2915,13 +2952,13 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                           `${out.width}×${out.height} · ${formatBytes(out.compressedSize)}`
                         );
                       }}
-                      className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-700"
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-[11px] font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 sm:min-h-[44px] sm:text-xs"
                     >
-                      <Download className="h-4 w-4" />
-                      <span>
+                      <Download className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+                      <span className="truncate">
                         {lang === 'bn'
-                          ? `ডাউনলোড করুন (${activeItem.output.ext.toUpperCase()})`
-                          : `Export Photo (${activeItem.output.ext.toUpperCase()})`}
+                          ? `সেভ (${activeItem.output.ext.toUpperCase()})`
+                          : `Export (${activeItem.output.ext.toUpperCase()})`}
                       </span>
                     </button>
                   )}
@@ -2930,10 +2967,12 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                     type="button"
                     disabled={readyItems.length === 0}
                     onClick={() => setWorkspaceMode('print-sheet')}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-900 transition-colors hover:bg-blue-100 disabled:opacity-50 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200"
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] font-semibold text-blue-900 transition-colors hover:bg-blue-100 disabled:opacity-50 sm:min-h-[44px] sm:text-xs dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200"
                   >
-                    <Printer className="h-4 w-4" />
-                    <span>{lang === 'bn' ? 'A4 পেজে সাজিয়ে প্রিন্ট →' : 'Arrange on A4 & Print →'}</span>
+                    <Printer className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+                    <span className="truncate">
+                      {lang === 'bn' ? 'A4 প্রিন্ট শিট →' : 'A4 Print Sheet →'}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -2942,8 +2981,10 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
 
           {/* Right: Photoshop Inspector Dock */}
           <div className="space-y-3.5 rounded-2xl border border-slate-200 bg-slate-50/85 p-3.5 @2xl:col-span-5 dark:border-slate-800 dark:bg-slate-950/70">
-            {/* Live Histogram at top of Inspector */}
-            <HistogramWidget histogram={activeItem?.output?.histogram} lang={lang} />
+            {/* Live Histogram on wider desktop dock; hidden on phones so tabs are immediately reachable */}
+            <div className="hidden @2xl:block">
+              <HistogramWidget histogram={activeItem?.output?.histogram} lang={lang} />
+            </div>
 
             {/* 4 Photoshop Inspector Tabs */}
             <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
@@ -3793,6 +3834,9 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                       onChange={(e) => {
                         pushHistory();
                         const next = e.target.value as 'image/jpeg' | 'image/webp' | 'image/png';
+                        if (next === 'image/jpeg' || next === 'image/webp') {
+                          opaqueFormatRef.current = next;
+                        }
                         setFormat(next);
                         runCompression(items, { format: next });
                       }}

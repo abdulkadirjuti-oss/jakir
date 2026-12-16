@@ -1,5 +1,6 @@
 import { PDFDocument } from 'pdf-lib';
 import type { Config as BgRemovalConfig } from '@imgly/background-removal';
+import type { CutoutWorkerRequest, CutoutWorkerResponse } from './cutoutWorker';
 
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
@@ -250,22 +251,48 @@ async function getMediaPipeSegmenter() {
   return mpSegmenterPromise;
 }
 
+let cutoutWorkerInstance: Worker | null = null;
+let cutoutWorkerReqId = 1;
+let cutoutWorkerPreloadTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
+
+function getCutoutWorker(): Worker | null {
+  if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') {
+    return null;
+  }
+  if (!cutoutWorkerInstance) {
+    cutoutWorkerInstance = new Worker(new URL('./cutoutWorker.ts', import.meta.url), {
+      type: 'module',
+    });
+  }
+  return cutoutWorkerInstance;
+}
+
+function resetCutoutWorker(): void {
+  if (cutoutWorkerInstance) {
+    cutoutWorkerInstance.terminate();
+    cutoutWorkerInstance = null;
+  }
+}
+
 /**
- * Quietly warms the ISNet neural cutout engine in the background after upload
- * so clicking "AI Remove Background" or choosing a new background feels instant.
+ * Quietly warms the ISNet neural cutout engine inside the background Web Worker
+ * after upload settles so initial canvas rendering stays 100% lag-free on mobile.
  */
 export function preloadCutoutEngine(): void {
-  void import('@imgly/background-removal')
-    .then(({ preload }) =>
-      preload({
-        model: 'isnet_quint8',
-        device: 'cpu',
-        proxyToWorker: false,
-      })
-    )
-    .catch(() => {
+  if (cutoutWorkerPreloadTimer !== null) {
+    globalThis.clearTimeout(cutoutWorkerPreloadTimer);
+  }
+  cutoutWorkerPreloadTimer = globalThis.setTimeout(() => {
+    cutoutWorkerPreloadTimer = null;
+    try {
+      const worker = getCutoutWorker();
+      if (!worker) return;
+      const msg: CutoutWorkerRequest = { type: 'preload', model: 'isnet_quint8' };
+      worker.postMessage(msg);
+    } catch {
       // Silent warm-up; errors handled on explicit user action if needed
-    });
+    }
+  }, 1500);
 }
 
 function refinePortraitMatteHighRes(
@@ -505,7 +532,7 @@ function refinePortraitMatteHighRes(
       const np = ny * mw + nx;
       if (visited[np]) return;
       const nc = confBuf[np];
-      if (nc >= 0.992 || isProtectedCore(nx, ny, nc)) return;
+      if (nc >= 0.82 || isProtectedCore(nx, ny, nc)) return;
       const nIdx = np * 4;
       const nr = photo[nIdx];
       const ng = photo[nIdx + 1];
@@ -516,13 +543,13 @@ function refinePortraitMatteHighRes(
 
       if (hasStudioWall) {
         const dWall = nearestWallSample(nr, ng, nb).dist;
-        const allowed = nc > 0.75 ? 20 : 28;
+        const allowed = nc > 0.65 ? 16 : 24;
         if (dWall <= allowed) {
           visited[np] = 1;
           connBg[np] = 1;
           queue[tail++] = np;
         }
-      } else if (nc < 0.62) {
+      } else if (nc < 0.55) {
         visited[np] = 1;
         connBg[np] = 1;
         queue[tail++] = np;
@@ -562,9 +589,9 @@ function refinePortraitMatteHighRes(
       bgDistPx[p] = d;
     }
   }
-  const pocketReachPx = Math.max(48, Math.round(Math.min(mw, mh) * 0.13));
+  const pocketReachPx = Math.max(24, Math.round(Math.min(mw, mh) * 0.055));
 
-  // Pass 2: Detect enclosed background pockets trapped behind curly hair loops (never poison tileFg with these!)
+  // Pass 2: Only detect trapped studio wall pockets near upper head/hair where neural confidence is already uncertain
   const suspectedPocket = new Uint8Array(pixelCount);
   const wallChroma = Math.max(wallR, wallG, wallB) - Math.min(wallR, wallG, wallB);
   const isNeutralStudioWall = hasStudioWall && wallChroma <= 22;
@@ -583,17 +610,19 @@ function refinePortraitMatteHighRes(
   };
 
   if (hasStudioWall) {
+    const headZoneBottom = Math.floor(fgMinY + fgH * 0.52);
     let pHead = 0;
     let pTail = 0;
-    for (let y = 0; y < mh; y++) {
+    for (let y = 0; y < headZoneBottom; y++) {
       const row = y * mw;
       for (let x = 0; x < mw; x++) {
         const p = row + x;
         if (connBg[p] === 1) continue;
+        if (confBuf[p] >= 0.62) continue;
         if (bgDistPx[p] > pocketReachPx) continue;
         if (isProtectedCore(x, y, confBuf[p])) continue;
         const idx = p * 4;
-        if (matchesWallOrShadow(photo[idx], photo[idx + 1], photo[idx + 2], 22, 38)) {
+        if (matchesWallOrShadow(photo[idx], photo[idx + 1], photo[idx + 2], 19, 30)) {
           suspectedPocket[p] = 1;
           connBg[p] = 1;
           queue[pTail++] = p;
@@ -601,27 +630,29 @@ function refinePortraitMatteHighRes(
       }
     }
 
-    // Grow connected enclosed pockets smoothly up to outer curl strands
     while (pHead < pTail) {
       const p = queue[pHead++];
       const x = p % mw;
       const y = (p - x) / mw;
+      if (y >= headZoneBottom) continue;
       const pIdx = p * 4;
       const pr = photo[pIdx];
       const pg = photo[pIdx + 1];
       const pb = photo[pIdx + 2];
 
       const tryGrowPocket = (nx: number, ny: number) => {
+        if (ny >= headZoneBottom) return;
         const np = ny * mw + nx;
         if (connBg[np] === 1 || suspectedPocket[np] === 1) return;
-        if (bgDistPx[np] > pocketReachPx + 16) return;
+        if (confBuf[np] >= 0.68) return;
+        if (bgDistPx[np] > pocketReachPx + 10) return;
         if (isProtectedCore(nx, ny, confBuf[np])) return;
         const nIdx = np * 4;
         const nr = photo[nIdx];
         const ng = photo[nIdx + 1];
         const nb = photo[nIdx + 2];
-        if (channelRmsDist(pr, pg, pb, nr, ng, nb) > 14) return;
-        if (matchesWallOrShadow(nr, ng, nb, 24, 42)) {
+        if (channelRmsDist(pr, pg, pb, nr, ng, nb) > 12) return;
+        if (matchesWallOrShadow(nr, ng, nb, 20, 32)) {
           suspectedPocket[np] = 1;
           connBg[np] = 1;
           queue[pTail++] = np;
@@ -635,71 +666,11 @@ function refinePortraitMatteHighRes(
     }
   }
 
-  // Build 16x16 Spatial Local FG & BG Palettes (STRICTLY excluding suspected pockets from FG!)
-  const GRID = 16;
-  const tileFg: Array<Array<[number, number, number]>> = Array.from(
-    { length: GRID * GRID },
-    () => []
-  );
-  const tileBg: Array<Array<[number, number, number]>> = Array.from(
-    { length: GRID * GRID },
-    () => []
-  );
-
-  const step = Math.max(2, Math.floor(Math.min(mw, mh) / 88));
-  for (let y = 1; y < mh - 1; y += step) {
-    const ty = Math.min(GRID - 1, Math.floor((y / mh) * GRID));
-    for (let x = 1; x < mw - 1; x += step) {
-      const tx = Math.min(GRID - 1, Math.floor((x / mw) * GRID));
-      const p = y * mw + x;
-      const c = confBuf[p];
-      const idx = p * 4;
-      const r = photo[idx];
-      const g = photo[idx + 1];
-      const b = photo[idx + 2];
-      const tIdx = ty * GRID + tx;
-
-      if (
-        c >= 0.92 &&
-        connBg[p] === 0 &&
-        suspectedPocket[p] === 0 &&
-        (!hasStudioWall || !matchesWallOrShadow(r, g, b, 25, 36) || isProtectedCore(x, y, c))
-      ) {
-        if (tileFg[tIdx].length < 22) tileFg[tIdx].push([r, g, b]);
-      } else if (c <= 0.1 || connBg[p] === 1 || suspectedPocket[p] === 1) {
-        if (tileBg[tIdx].length < 22) tileBg[tIdx].push([r, g, b]);
-      }
-    }
-  }
-
-  const poolFg: Array<Array<[number, number, number]>> = new Array(GRID * GRID);
-  const poolBg: Array<Array<[number, number, number]>> = new Array(GRID * GRID);
-  for (let ty = 0; ty < GRID; ty++) {
-    for (let tx = 0; tx < GRID; tx++) {
-      const fList: Array<[number, number, number]> = [];
-      const bList: Array<[number, number, number]> = [];
-      for (let dy = -1; dy <= 1; dy++) {
-        const ny = ty + dy;
-        if (ny < 0 || ny >= GRID) continue;
-        for (let dx = -1; dx <= 1; dx++) {
-          const nx = tx + dx;
-          if (nx < 0 || nx >= GRID) continue;
-          fList.push(...tileFg[ny * GRID + nx]);
-          bList.push(...tileBg[ny * GRID + nx]);
-        }
-      }
-      if (bList.length === 0 && wallPalette.length > 0) {
-        bList.push(...wallPalette.slice(0, 8));
-      }
-      poolFg[ty * GRID + tx] = fList.slice(0, 36);
-      poolBg[ty * GRID + tx] = bList.slice(0, 36);
-    }
-  }
-
+  // Smooth continuous local-ring edge refinement (NO 16x16 rectangular tile snapping!)
   const alphaBuf = new Float32Array(pixelCount);
+  const contourBandPx = 12;
 
   for (let y = 0; y < mh; y++) {
-    const ty = Math.min(GRID - 1, Math.floor((y / mh) * GRID));
     for (let x = 0; x < mw; x++) {
       const p = y * mw + x;
       const conf = confBuf[p];
@@ -709,54 +680,54 @@ function refinePortraitMatteHighRes(
         continue;
       }
 
-      const tx = Math.min(GRID - 1, Math.floor((x / mw) * GRID));
-      const tIdx = ty * GRID + tx;
-      const fPal = poolFg[tIdx];
-      const bPal = poolBg[tIdx];
+      // Solid interior subject (face, clothes, sleeves, arms) stays 100% intact with zero block holes
+      if (conf >= 0.88 || bgDistPx[p] > contourBandPx) {
+        alphaBuf[p] = conf >= 0.88 ? 1 : Math.max(0, Math.min(1, (conf - 0.36) / 0.34));
+        continue;
+      }
+
+      // Narrow transition contour band (bgDistPx <= 12 && 0.05 < conf < 0.88): continuous local ±6px neighborhood
       const idx = p * 4;
       const pr = photo[idx];
       const pg = photo[idx + 1];
       const pb = photo[idx + 2];
 
-      const protectedCore = isProtectedCore(x, y, conf);
-      const nearHairOrContour = bgDistPx[p] <= pocketReachPx && !protectedCore;
-
-      if (conf >= 0.992 && !nearHairOrContour) {
-        alphaBuf[p] = 1;
-        continue;
-      }
-
-      let a = conf >= 0.985 ? 1 : conf;
       let minBg = 9999;
       let minFg = 9999;
       let bestF: [number, number, number] | null = null;
       let bestB: [number, number, number] | null = null;
 
-      if (fPal.length > 0) {
-        bestF = fPal[0];
-        for (let k = 0; k < fPal.length; k++) {
-          const c = fPal[k];
-          const d = channelRmsDist(pr, pg, pb, c[0], c[1], c[2]);
-          if (d < minFg) {
-            minFg = d;
-            bestF = c;
+      for (let dy = -6; dy <= 6; dy += 2) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= mh) continue;
+        for (let dx = -6; dx <= 6; dx += 2) {
+          const nx = x + dx;
+          if (nx < 0 || nx >= mw) continue;
+          const np = ny * mw + nx;
+          const nc = confBuf[np];
+          const nIdx = np * 4;
+          const nr = photo[nIdx];
+          const ng = photo[nIdx + 1];
+          const nb = photo[nIdx + 2];
+          if (nc >= 0.88 && connBg[np] === 0 && suspectedPocket[np] === 0) {
+            const d = channelRmsDist(pr, pg, pb, nr, ng, nb);
+            if (d < minFg) {
+              minFg = d;
+              bestF = [nr, ng, nb];
+            }
+          } else if (nc <= 0.14 || connBg[np] === 1 || suspectedPocket[np] === 1) {
+            const d = channelRmsDist(pr, pg, pb, nr, ng, nb);
+            if (d < minBg) {
+              minBg = d;
+              bestB = [nr, ng, nb];
+            }
           }
         }
       }
 
-      if (bPal.length > 0) {
-        bestB = bPal[0];
-        for (let k = 0; k < bPal.length; k++) {
-          const c = bPal[k];
-          const d = channelRmsDist(pr, pg, pb, c[0], c[1], c[2]);
-          if (d < minBg) {
-            minBg = d;
-            bestB = c;
-          }
-        }
-      }
+      let a = Math.max(0, Math.min(1, (conf - 0.40) / 0.30));
 
-      if (conf < 0.985 && bestF && bestB) {
+      if (bestF && bestB) {
         const fgProb = minBg / (minBg + minFg + 1e-4);
         const fbR = bestF[0] - bestB[0];
         const fbG = bestF[1] - bestB[1];
@@ -770,20 +741,24 @@ function refinePortraitMatteHighRes(
 
         const colorSignal = fgProb * 0.55 + unmixAlpha * 0.45;
         const sep = Math.abs(minBg - minFg);
-        const colorWeight = sep > 8 ? 0.72 : 0.35;
+        const colorWeight = sep > 12 ? 0.45 : 0.22;
         const combined = colorSignal * colorWeight + conf * (1 - colorWeight);
-        a = Math.max(0, Math.min(1, (combined - 0.42) / 0.28));
-      } else if (conf < 0.985) {
-        a = Math.max(0, Math.min(1, (conf - 0.42) / 0.28));
+        a = Math.max(0, Math.min(1, (combined - 0.40) / 0.30));
+
+        // Guard sleeves/arms: when neural confidence is >= 0.62, never erode alpha aggressively
+        if (conf >= 0.62) {
+          a = Math.max(a, Math.min(1, (conf - 0.36) / 0.34) * 0.92);
+        }
       }
 
-      // Linear Backdrop-Subtractive Hair Strand Unmixing (wipes remaining bright edge halo & pockets cleanly)
-      if (hasStudioWall && nearHairOrContour) {
+      // Linear wall unmixing only on thin hair edges (never punch bright stripes on shirt/arms)
+      const inUpperHairBand = y < fgMinY + fgH * 0.52;
+      if (hasStudioWall && inUpperHairBand && conf < 0.72) {
         const wallMatch = nearestWallSample(pr, pg, pb);
         const dw = wallMatch.dist;
-        if (dw <= 19 && minFg >= dw + 8) {
+        if (dw <= 18 && minFg >= dw + 8) {
           a = 0;
-        } else if (dw <= 50 && bestF && minFg >= 12) {
+        } else if (dw <= 46 && bestF && minFg >= 12) {
           const bw = wallMatch.rgb;
           const fbR = bestF[0] - bw[0];
           const fbG = bestF[1] - bw[1];
@@ -970,15 +945,18 @@ function polishIsnetContourEdges(
         const dFg = channelRmsDist(pr, pg, pb, fR, fG, fB);
         const dBg = channelRmsDist(pr, pg, pb, bR, bG, bB);
         const sep = channelRmsDist(fR, fG, fB, bR, bG, bB);
-
-        if (sep > 16) {
-          // Suppress faint halo pixels along edges that match nearby background far closer than foreground
-          if (a < 185 && dBg + 6 < dFg) {
-            const ratio = Math.max(0, Math.min(1, dBg / (dBg + dFg + 1e-4)));
-            const trimmed = Math.round(a * Math.min(1, ratio * 1.35));
-            mPx[idx + 3] = trimmed <= 16 ? 0 : trimmed;
-          } else if (a > 210 && dFg + 10 < dBg) {
-            mPx[idx + 3] = 255;
+        if (sep > 20) {
+          const fbR = fR - bR;
+          const fbG = fG - bG;
+          const fbB = fB - bB;
+          const fbMag2 = fbR * fbR + fbG * fbG + fbB * fbB;
+          if (fbMag2 > 300) {
+            const dot = (pr - bR) * fbR + (pg - bG) * fbG + (pb - bB) * fbB;
+            const proj = Math.max(0, Math.min(1, dot / fbMag2));
+            // Only trim pure background haze sticking far outside soft edges (never bite into hair strands)
+            if (a < 105 && proj < 0.08 && dBg < 22) {
+              mPx[idx + 3] = 0;
+            }
           }
         }
       }
@@ -989,6 +967,142 @@ function polishIsnetContourEdges(
   return maskCanvas;
 }
 
+function runIsnetInWorker(
+  inferBlob: Blob,
+  modelKind: 'isnet_quint8' | 'isnet_fp16',
+  onProgress?: (pct: number) => void
+): Promise<Blob> | null {
+  const worker = getCutoutWorker();
+  if (!worker) return null;
+
+  return new Promise<Blob>((resolve, reject) => {
+    const reqId = cutoutWorkerReqId++;
+    const seenKeys = new Map<string, { current: number; total: number }>();
+    let currentPct = 18;
+    let heartbeatTimer: ReturnType<typeof globalThis.setInterval> | null = null;
+    let stallTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
+    let maxTotalTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
+
+    const cleanup = () => {
+      worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
+      if (heartbeatTimer !== null) {
+        globalThis.clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
+      }
+      if (stallTimer !== null) {
+        globalThis.clearTimeout(stallTimer);
+        stallTimer = null;
+      }
+      if (maxTotalTimer !== null) {
+        globalThis.clearTimeout(maxTotalTimer);
+        maxTotalTimer = null;
+      }
+    };
+
+    const failTimeout = () => {
+      cleanup();
+      resetCutoutWorker();
+      reject(new Error('Worker segmentation timed out'));
+    };
+
+    const resetStallTimer = () => {
+      if (stallTimer !== null) {
+        globalThis.clearTimeout(stallTimer);
+      }
+      stallTimer = globalThis.setTimeout(failTimeout, 26000);
+    };
+
+    const startHeartbeat = () => {
+      if (heartbeatTimer !== null) return;
+      heartbeatTimer = globalThis.setInterval(() => {
+        if (currentPct < 92) {
+          currentPct = Math.min(92, currentPct + 2);
+          onProgress?.(currentPct);
+        }
+      }, 420);
+    };
+
+    // Activity-aware stall watchdog + generous 75s ceiling so 4G mobile downloads finish cleanly
+    resetStallTimer();
+    maxTotalTimer = globalThis.setTimeout(failTimeout, 75000);
+
+    const onError = () => {
+      cleanup();
+      resetCutoutWorker();
+      reject(new Error('Background worker crashed'));
+    };
+
+    const onMessage = (event: MessageEvent<CutoutWorkerResponse>) => {
+      const msg = event.data;
+      if (!msg || msg.id !== reqId) return;
+
+      if (msg.type === 'progress') {
+        resetStallTimer();
+        if (msg.key.startsWith('fetch:')) {
+          seenKeys.set(msg.key, { current: msg.current, total: Math.max(1, msg.total) });
+          let loaded = 0;
+          let sumTotal = 0;
+          seenKeys.forEach((v) => {
+            loaded += v.current;
+            sumTotal += v.total;
+          });
+          const pct = sumTotal > 0 ? Math.min(76, 16 + Math.round((loaded / sumTotal) * 60)) : 26;
+          if (pct > currentPct) currentPct = pct;
+          onProgress?.(currentPct);
+          if (sumTotal > 0 && loaded >= sumTotal) {
+            startHeartbeat();
+          }
+        } else if (msg.key.startsWith('compute:')) {
+          const pct = msg.total > 0 ? Math.min(93, 76 + Math.round((msg.current / msg.total) * 17)) : 88;
+          if (pct > currentPct) currentPct = pct;
+          onProgress?.(currentPct);
+          startHeartbeat();
+        }
+        return;
+      }
+
+      if (msg.type === 'result') {
+        cleanup();
+        resolve(new Blob([msg.alphaPngBuffer], { type: 'image/png' }));
+        return;
+      }
+
+      if (msg.type === 'error') {
+        cleanup();
+        reject(new Error(msg.message));
+      }
+    };
+
+    worker.addEventListener('message', onMessage);
+    worker.addEventListener('error', onError);
+
+    // Start gentle inference progress heartbeat shortly after dispatch if model is already cached
+    globalThis.setTimeout(() => {
+      if (stallTimer !== null && seenKeys.size === 0) {
+        startHeartbeat();
+      }
+    }, 350);
+
+    inferBlob
+      .arrayBuffer()
+      .then((imageBuffer) => {
+        const req: CutoutWorkerRequest = {
+          type: 'segment',
+          id: reqId,
+          imageBuffer,
+          mimeType: inferBlob.type || 'image/png',
+          model: modelKind,
+        };
+        worker.postMessage(req, [imageBuffer]);
+      })
+      .catch((err) => {
+        cleanup();
+        reject(err);
+      });
+  });
+}
+
 async function runIsnetForegroundMask(
   workCanvas: HTMLCanvasElement,
   mw: number,
@@ -996,7 +1110,7 @@ async function runIsnetForegroundMask(
   onProgress?: (pct: number) => void,
   modelKind: 'isnet_quint8' | 'isnet_fp16' = 'isnet_quint8'
 ): Promise<HTMLCanvasElement> {
-  // 1024px inference preserves thin handlebars, mirrors, cables, fingers, and hair strands
+  // Feed full 1024px (ISNet's native network input size) so spiky hair and fine stems stay crisp
   const maxInferSide = 1024;
   const iScale = Math.min(1, maxInferSide / Math.max(mw, mh));
   const iw = Math.max(64, Math.round(mw * iScale));
@@ -1009,38 +1123,41 @@ async function runIsnetForegroundMask(
   iCtx.drawImage(workCanvas, 0, 0, iw, ih);
   const inferBlob = await canvasToBlob(inferCanvas, 'image/png', 1);
 
-  const { segmentForeground } = await import('@imgly/background-removal');
-  const seenKeys = new Map<string, { current: number; total: number }>();
+  let alphaBlob: Blob;
+  const workerPromise = runIsnetInWorker(inferBlob, modelKind, onProgress);
 
-  const config: BgRemovalConfig = {
-    model: modelKind,
-    device: 'cpu',
-    proxyToWorker: false,
-    rescale: true,
-    output: {
-      format: 'image/png',
-      quality: 1,
-    },
-    progress: (key, current, total) => {
-      if (!onProgress) return;
-      if (key.startsWith('fetch:')) {
-        seenKeys.set(key, { current, total: Math.max(1, total) });
-        let loaded = 0;
-        let sumTotal = 0;
-        seenKeys.forEach((v) => {
-          loaded += v.current;
-          sumTotal += v.total;
-        });
-        const pct = sumTotal > 0 ? Math.min(78, 16 + Math.round((loaded / sumTotal) * 62)) : 26;
-        onProgress(pct);
-      } else if (key.startsWith('compute:')) {
-        const pct = total > 0 ? Math.min(93, 78 + Math.round((current / total) * 15)) : 88;
-        onProgress(pct);
-      }
-    },
-  };
+  if (workerPromise) {
+    alphaBlob = await workerPromise;
+  } else {
+    const { segmentForeground } = await import('@imgly/background-removal');
+    const seenKeys = new Map<string, { current: number; total: number }>();
+    const config: BgRemovalConfig = {
+      model: modelKind,
+      device: 'cpu',
+      proxyToWorker: false,
+      rescale: true,
+      output: {
+        format: 'image/png',
+        quality: 1,
+      },
+      progress: (key, current, total) => {
+        if (!onProgress) return;
+        if (key.startsWith('fetch:')) {
+          seenKeys.set(key, { current, total: Math.max(1, total) });
+          let loaded = 0;
+          let sumTotal = 0;
+          seenKeys.forEach((v) => {
+            loaded += v.current;
+            sumTotal += v.total;
+          });
+          const pct = sumTotal > 0 ? Math.min(76, 16 + Math.round((loaded / sumTotal) * 60)) : 26;
+          onProgress(pct);
+        }
+      },
+    };
+    alphaBlob = await segmentForeground(inferBlob, config);
+  }
 
-  const alphaBlob = await segmentForeground(inferBlob, config);
   const alphaUrl = URL.createObjectURL(alphaBlob);
   try {
     const maskImg = await loadImageElement(alphaUrl);
@@ -1057,8 +1174,8 @@ async function runIsnetForegroundMask(
     const px = imgData.data;
     for (let i = 0; i < px.length; i += 4) {
       let a = px[i + 3];
-      if (a <= 14) a = 0;
-      else if (a >= 244) a = 255;
+      if (a <= 8) a = 0;
+      else if (a >= 248) a = 255;
       px[i] = 255;
       px[i + 1] = 255;
       px[i + 2] = 255;
@@ -1133,8 +1250,8 @@ export async function generateAiCutoutMask(
     const dataUrl = prepCanvas.toDataURL('image/jpeg', 0.8);
     const base64 = dataUrl.split(',')[1] || '';
 
-    // Sharp <= 1200px working canvas
-    const maxMaskSide = 1200;
+    // Sharp <= 1000px working canvas keeps edge refinement snappy on mobile
+    const maxMaskSide = 1000;
     const mScale = Math.min(1, maxMaskSide / Math.max(img.naturalWidth, img.naturalHeight));
     const mw = Math.max(64, Math.round(img.naturalWidth * mScale));
     const mh = Math.max(64, Math.round(img.naturalHeight * mScale));
@@ -1743,22 +1860,22 @@ export async function processImageFile(
                   let sumBgB = 0;
                   let bgCount = 0;
 
-                  for (let dy = -4; dy <= 4; dy++) {
+                  for (let dy = -6; dy <= 6; dy += 2) {
                     const ny = y + dy;
                     if (ny < 0 || ny >= srcH) continue;
-                    for (let dx = -4; dx <= 4; dx++) {
+                    for (let dx = -6; dx <= 6; dx += 2) {
                       const nx = x + dx;
                       if (nx < 0 || nx >= srcW) continue;
                       const nIdx = (ny * srcW + nx) * 4;
                       const na = copy[nIdx + 3];
-                      if (na >= 248) {
-                        if (!hasUniformBg || minWallDist(copy[nIdx], copy[nIdx + 1], copy[nIdx + 2]) > 20) {
+                      if (na >= 252) {
+                        if (!hasUniformBg || minWallDist(copy[nIdx], copy[nIdx + 1], copy[nIdx + 2]) > 22) {
                           sumFgR += copy[nIdx];
                           sumFgG += copy[nIdx + 1];
                           sumFgB += copy[nIdx + 2];
                           fgCount++;
                         }
-                      } else if (na <= 20 && prePhotoCopy) {
+                      } else if (na <= 14 && prePhotoCopy) {
                         sumBgR += prePhotoCopy[nIdx];
                         sumBgG += prePhotoCopy[nIdx + 1];
                         sumBgB += prePhotoCopy[nIdx + 2];
@@ -1768,15 +1885,15 @@ export async function processImageFile(
                   }
 
                   if (fgCount < 2) {
-                    for (let dy = -7; dy <= 7; dy += 2) {
+                    for (let dy = -10; dy <= 10; dy += 2) {
                       const ny = y + dy;
                       if (ny < 0 || ny >= srcH) continue;
-                      for (let dx = -7; dx <= 7; dx += 2) {
+                      for (let dx = -10; dx <= 10; dx += 2) {
                         const nx = x + dx;
                         if (nx < 0 || nx >= srcW) continue;
                         const nIdx = (ny * srcW + nx) * 4;
-                        if (copy[nIdx + 3] >= 246) {
-                          if (!hasUniformBg || minWallDist(copy[nIdx], copy[nIdx + 1], copy[nIdx + 2]) > 18) {
+                        if (copy[nIdx + 3] >= 250) {
+                          if (!hasUniformBg || minWallDist(copy[nIdx], copy[nIdx + 1], copy[nIdx + 2]) > 20) {
                             sumFgR += copy[nIdx];
                             sumFgG += copy[nIdx + 1];
                             sumFgB += copy[nIdx + 2];
@@ -1792,31 +1909,26 @@ export async function processImageFile(
                     const fgG = sumFgG / fgCount;
                     const fgB = sumFgB / fgCount;
                     const aNorm = a / 255;
+                    const bgR = bgCount > 0 ? sumBgR / bgCount : wallR;
+                    const bgG = bgCount > 0 ? sumBgG / bgCount : wallG;
+                    const bgB = bgCount > 0 ? sumBgB / bgCount : wallB;
+                    const hasLocalBg = bgCount > 0 || hasUniformBg;
 
-                    const localBgDist =
-                      bgCount > 0
-                        ? channelRmsDist(
-                            copy[idx],
-                            copy[idx + 1],
-                            copy[idx + 2],
-                            sumBgR / bgCount,
-                            sumBgG / bgCount,
-                            sumBgB / bgCount
-                          )
-                        : hasUniformBg
-                        ? minWallDist(copy[idx], copy[idx + 1], copy[idx + 2])
-                        : 999;
+                    const localBgDist = hasLocalBg
+                      ? channelRmsDist(copy[idx], copy[idx + 1], copy[idx + 2], bgR, bgG, bgB)
+                      : 999;
 
                     const fgDiff = channelRmsDist(copy[idx], copy[idx + 1], copy[idx + 2], fgR, fgG, fgB);
 
+                    // True closed-form background spill suppression: pull wall-contaminated semi-transparent pixels cleanly to real hair/cloth color
                     const basePull =
                       a < 252
-                        ? Math.pow(1 - aNorm, 0.42) * decontamStrength * 1.5
-                        : localBgDist < fgDiff + 8
-                        ? 0.82 * decontamStrength
+                        ? Math.pow(1 - aNorm, 0.38) * decontamStrength * 1.4
+                        : hasLocalBg && localBgDist < fgDiff + 8
+                        ? 0.85 * decontamStrength
                         : 0;
                     const spillBoost =
-                      a < 252 && localBgDist < fgDiff + 14 ? 0.38 * decontamStrength : 0;
+                      a < 252 && hasLocalBg && localBgDist < fgDiff + 16 ? 0.42 * decontamStrength : 0;
 
                     const w = Math.min(1, basePull + spillBoost);
                     if (w > 0) {
@@ -1825,9 +1937,9 @@ export async function processImageFile(
                       px[idx + 2] = Math.round(copy[idx + 2] * (1 - w) + fgB * w);
                     }
 
-                    // Attenuate faint leftover sky/wall fringe pixels on outer contours
-                    if (a < 135 && localBgDist <= 24 && fgDiff > 20) {
-                      px[idx + 3] = Math.round(a * 0.35);
+                    // Suppress only true exterior background residue without chewing hair tips
+                    if (hasLocalBg && a < 90 && localBgDist <= 18 && fgDiff > 28) {
+                      px[idx + 3] = Math.round(a * 0.25);
                     }
                   }
                 }
