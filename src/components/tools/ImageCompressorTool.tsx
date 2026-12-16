@@ -3,6 +3,7 @@ import {
   Brush,
   Check,
   Columns2,
+  Crop,
   Download,
   Eraser,
   Eye,
@@ -11,6 +12,7 @@ import {
   FlipVertical,
   Grid,
   Image as ImageIcon,
+  ImagePlus,
   Layers,
   Loader2,
   Move,
@@ -35,12 +37,14 @@ import {
   generateAiCutoutMask,
   generateCustomPrintSheet,
   generatePrintSheetPdfBlob,
+  loadImageElement,
   magicWandMaskEdit,
   PAPER_DIMENSIONS_MM,
   preloadCutoutEngine,
   processImageFile,
   type BackdropMode,
   type ImageHistogram,
+  type NormalizedCropRect,
   type PrintPaperId,
   type PrintSheetOutput,
   type ProcessedImageOutput,
@@ -60,7 +64,9 @@ interface BatchItem {
 
 type StudioWorkspaceMode = 'editor' | 'print-sheet';
 type EditorDockTab = 'adjust' | 'cutout' | 'passport' | 'batch';
-type CanvasTool = 'move' | 'magic-erase' | 'erase-brush' | 'restore-brush';
+type CanvasTool = 'move' | 'crop' | 'magic-erase' | 'erase-brush' | 'restore-brush';
+type CropAspectPreset = 'free' | '1:1' | '4:5' | '3:2' | '16:9' | '35:45';
+type CropDragHandle = 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'w' | 'e';
 
 type SizePresetId =
   | 'original'
@@ -377,6 +383,51 @@ const GRADIENT_BACKDROPS: Array<{
   },
 ];
 
+const STUDIO_IMAGE_BACKDROPS: Array<{
+  id: string;
+  labelEn: string;
+  labelBn: string;
+  dataUrl: string;
+}> = [
+  {
+    id: 'office_bokeh',
+    labelEn: 'Modern Office',
+    labelBn: 'আধুনিক অফিস',
+    dataUrl:
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 600'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0%' stop-color='%23dbeafe'/><stop offset='50%' stop-color='%23f1f5f9'/><stop offset='100%' stop-color='%23cbd5e1'/></linearGradient></defs><rect width='800' height='600' fill='url(%23g)'/><rect x='70' y='40' width='210' height='360' rx='10' fill='%23ffffff' opacity='0.5'/><rect x='320' y='60' width='180' height='340' rx='10' fill='%2393c5fd' opacity='0.28'/><rect x='540' y='30' width='190' height='380' rx='10' fill='%23ffffff' opacity='0.4'/><circle cx='180' cy='150' r='55' fill='%23fef3c7' opacity='0.55'/><circle cx='620' cy='210' r='70' fill='%23bae6fd' opacity='0.45'/><rect y='440' width='800' height='160' fill='%2394a3b8' opacity='0.25'/></svg>",
+  },
+  {
+    id: 'garden_bokeh',
+    labelEn: 'Nature Bokeh',
+    labelBn: 'প্রকৃতি বোকেহ',
+    dataUrl:
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 600'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0%' stop-color='%23bef264'/><stop offset='55%' stop-color='%234ade80'/><stop offset='100%' stop-color='%23166534'/></linearGradient></defs><rect width='800' height='600' fill='url(%23g)'/><circle cx='140' cy='120' r='85' fill='%23fef08a' opacity='0.55'/><circle cx='340' cy='90' r='65' fill='%23ffffff' opacity='0.38'/><circle cx='580' cy='160' r='110' fill='%23fde047' opacity='0.42'/><circle cx='690' cy='310' r='75' fill='%23bbf7d0' opacity='0.4'/><circle cx='210' cy='370' r='95' fill='%2386efac' opacity='0.35'/></svg>",
+  },
+  {
+    id: 'sunset_warm',
+    labelEn: 'Golden Hour',
+    labelBn: 'সোনালী সন্ধ্যা',
+    dataUrl:
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 600'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0%' stop-color='%237c2d12'/><stop offset='45%' stop-color='%23f97316'/><stop offset='80%' stop-color='%23fde047'/><stop offset='100%' stop-color='%23451a03'/></linearGradient></defs><rect width='800' height='600' fill='url(%23g)'/><circle cx='400' cy='360' r='150' fill='%23fef9c3' opacity='0.65'/><circle cx='160' cy='210' r='60' fill='%23fed7aa' opacity='0.35'/><circle cx='650' cy='240' r='80' fill='%23fde68a' opacity='0.3'/></svg>",
+  },
+  {
+    id: 'studio_spotlight',
+    labelEn: 'Dark Studio',
+    labelBn: 'ডার্ক স্টুডিও',
+    dataUrl:
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 600'><defs><radialGradient id='g' cx='50%' cy='42%' r='62%'><stop offset='0%' stop-color='%23475569'/><stop offset='55%' stop-color='%231e293b'/><stop offset='100%' stop-color='%23020617'/></radialGradient></defs><rect width='800' height='600' fill='url(%23g)'/><ellipse cx='400' cy='560' rx='360' ry='70' fill='%230f172a' opacity='0.7'/></svg>",
+  },
+  {
+    id: 'marble_hall',
+    labelEn: 'Warm Studio',
+    labelBn: 'উষ্ণ স্টুডিও',
+    dataUrl:
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 600'><defs><radialGradient id='g' cx='50%' cy='35%' r='70%'><stop offset='0%' stop-color='%23fffbeb'/><stop offset='60%' stop-color='%23f5f5f4'/><stop offset='100%' stop-color='%23d6d3d1'/></radialGradient></defs><rect width='800' height='600' fill='url(%23g)'/><circle cx='190' cy='140' r='120' fill='%23fde68a' opacity='0.28'/><circle cx='640' cy='180' r='140' fill='%23e7e5e4' opacity='0.45'/></svg>",
+  },
+];
+
+const FULL_CROP_RECT: NormalizedCropRect = { x: 0, y: 0, w: 1, h: 1 };
+
 type PrintPhotoMmId = 'passport_35_45' | 'stamp_20_25' | 'studio_40_50' | 'visa_51_51' | 'custom_mm';
 
 const PRINT_PHOTO_PRESETS: Record<
@@ -424,6 +475,7 @@ interface EditorSnapshot {
   panY: number;
   flipH: boolean;
   flipV: boolean;
+  cropRect: NormalizedCropRect | null;
   activeLook: ColorLookId;
   grayscale: boolean;
   brightness: number;
@@ -442,6 +494,9 @@ interface EditorSnapshot {
   backdropMode: BackdropMode;
   bgColor: string;
   bgGradient: { from: string; to: string };
+  bgImageUrl: string | null;
+  bgImageBlur: number;
+  bgImageFit: 'cover' | 'contain';
   maskFeather: number;
   maskShrink: number;
   decontaminate: number;
@@ -532,7 +587,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
   // Format & Size controls
   const [format, setFormat] = useState<'image/jpeg' | 'image/webp' | 'image/png'>('image/jpeg');
   const [quality, setQuality] = useState<number>(90);
-  const [preset, setPreset] = useState<SizePresetId>('passport_eu');
+  const [preset, setPreset] = useState<SizePresetId>('original');
   const [fitMode, setFitMode] = useState<'cover' | 'contain'>('cover');
   const [customW, setCustomW] = useState<string>('413');
   const [customH, setCustomH] = useState<string>('531');
@@ -546,6 +601,11 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
   const [panY, setPanY] = useState<number>(0);
   const [flipH, setFlipH] = useState<boolean>(false);
   const [flipV, setFlipV] = useState<boolean>(false);
+  const [appliedCropRect, setAppliedCropRect] = useState<NormalizedCropRect | null>(null);
+  const [draftCropRect, setDraftCropRect] = useState<NormalizedCropRect>(FULL_CROP_RECT);
+  const [cropAspect, setCropAspect] = useState<CropAspectPreset>('free');
+  const [cropStagePreviewUrl, setCropStagePreviewUrl] = useState<string | null>(null);
+  const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>({ w: 600, h: 430 });
 
   // Photoshop Tone, Color & Retouch controls
   const [activeLook, setActiveLook] = useState<ColorLookId>('natural');
@@ -571,6 +631,10 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
     from: '#60A5FA',
     to: '#1E3A8A',
   });
+  const [bgImageUrl, setBgImageUrl] = useState<string | null>(null);
+  const [bgImageName, setBgImageName] = useState<string | null>(null);
+  const [bgImageBlur, setBgImageBlur] = useState<number>(2);
+  const [bgImageFit, setBgImageFit] = useState<'cover' | 'contain'>('cover');
   const [maskFeather, setMaskFeather] = useState<number>(0.5);
   const [maskShrink, setMaskShrink] = useState<number>(0);
   const [decontaminate, setDecontaminate] = useState<number>(90);
@@ -607,10 +671,24 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
   // Refs
   const masksRef = useRef<Record<string, HTMLCanvasElement>>({});
   const maskUndoRef = useRef<Record<string, ImageData[]>>({});
+  const uploadedBgUrlsRef = useRef<string[]>([]);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const brushActiveRef = useRef<boolean>(false);
   const lastMaskPtRef = useRef<{ x: number; y: number } | null>(null);
+  const cropDragRef = useRef<{
+    active: boolean;
+    handle: CropDragHandle;
+    startX: number;
+    startY: number;
+    initRect: NormalizedCropRect;
+  }>({
+    active: false,
+    handle: 'move',
+    startX: 0,
+    startY: 0,
+    initRect: FULL_CROP_RECT,
+  });
   const dragStateRef = useRef<{
     dragging: boolean;
     startX: number;
@@ -628,6 +706,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
         if (it.output?.previewUrl) URL.revokeObjectURL(it.output.previewUrl);
         if (it.output?.originalUrl) URL.revokeObjectURL(it.output.originalUrl);
       });
+      uploadedBgUrlsRef.current.forEach((u) => URL.revokeObjectURL(u));
     };
   }, []);
 
@@ -636,6 +715,26 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       if (sheetOutput?.previewUrl) URL.revokeObjectURL(sheetOutput.previewUrl);
     };
   }, [sheetOutput]);
+
+  // Track viewport size cleanly for Crop box rendering
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const updateSize = () => {
+      setViewportSize({
+        w: Math.max(100, vp.clientWidth),
+        h: Math.max(100, vp.clientHeight),
+      });
+    };
+    updateSize();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(updateSize);
+      ro.observe(vp);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', updateSize);
+    return () => window.removeEventListener('resize', updateSize);
+  }, [items.length, workspaceMode]);
 
   const currentSnapshot = useCallback(
     (): EditorSnapshot => ({
@@ -653,6 +752,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       panY,
       flipH,
       flipV,
+      cropRect: appliedCropRect,
       activeLook,
       grayscale,
       brightness,
@@ -671,15 +771,22 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       backdropMode,
       bgColor,
       bgGradient,
+      bgImageUrl,
+      bgImageBlur,
+      bgImageFit,
       maskFeather,
       maskShrink,
       decontaminate,
     }),
     [
       activeLook,
+      appliedCropRect,
       backdropMode,
       bgColor,
       bgGradient,
+      bgImageBlur,
+      bgImageFit,
+      bgImageUrl,
       borderColor,
       borderPx,
       brightness,
@@ -765,6 +872,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
             panY: cfg.panY,
             flipH: cfg.flipH,
             flipV: cfg.flipV,
+            cropRect: cfg.cropRect,
             brightness: cfg.brightness,
             contrast: cfg.contrast,
             highlights: cfg.highlights,
@@ -780,6 +888,9 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
             backdropMode: cfg.backdropMode,
             bgColor: cfg.bgColor,
             bgGradient: cfg.bgGradient,
+            bgImageUrl: cfg.bgImageUrl,
+            bgImageBlur: cfg.bgImageBlur,
+            bgImageFit: cfg.bgImageFit,
             cutoutMaskCanvas: masksRef.current[item.id] ?? null,
             maskFeather: cfg.maskFeather,
             maskShrink: cfg.maskShrink,
@@ -821,6 +932,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       setPanY(snap.panY);
       setFlipH(snap.flipH);
       setFlipV(snap.flipV);
+      setAppliedCropRect(snap.cropRect);
       setActiveLook(snap.activeLook);
       setGrayscale(snap.grayscale);
       setBrightness(snap.brightness);
@@ -839,6 +951,9 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       setBackdropMode(snap.backdropMode);
       setBgColor(snap.bgColor);
       setBgGradient(snap.bgGradient);
+      setBgImageUrl(snap.bgImageUrl);
+      setBgImageBlur(snap.bgImageBlur);
+      setBgImageFit(snap.bgImageFit);
       setMaskFeather(snap.maskFeather);
       setMaskShrink(snap.maskShrink);
       setDecontaminate(snap.decontaminate);
@@ -905,6 +1020,9 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       setAiError(null);
       setHistoryPast([]);
       setHistoryFuture([]);
+      setAppliedCropRect(null);
+      setDraftCropRect(FULL_CROP_RECT);
+      setActiveTool('move');
       setSelectedId(added[0].id);
     } else if (!selectedId) {
       setSelectedId(added[0].id);
@@ -944,6 +1062,9 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
     maskUndoRef.current = {};
     setAiLabels({});
     setAiError(null);
+    setAppliedCropRect(null);
+    setDraftCropRect(FULL_CROP_RECT);
+    setActiveTool('move');
     setHistoryPast([]);
     setHistoryFuture([]);
     setItems([]);
@@ -953,6 +1074,98 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
 
   const activeItem = items.find((i) => i.id === selectedId) || items[0] || null;
   const readyItems = useMemo(() => items.filter((i) => Boolean(i.output)), [items]);
+
+  // Render full uncropped oriented preview whenever interactive Crop Tool is open
+  useEffect(() => {
+    let cancelled = false;
+    let createdUrl: string | null = null;
+    if (activeTool !== 'crop' || !activeItem) {
+      setCropStagePreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+      return;
+    }
+
+    (async () => {
+      try {
+        const res = await processImageFile(activeItem.file, {
+          format: 'image/png',
+          quality: 0.92,
+          rotateDeg,
+          fineAngle,
+          flipH,
+          flipV,
+          brightness,
+          contrast,
+          highlights,
+          shadows,
+          saturation,
+          vibrance,
+          warmth,
+          tint,
+          skinSmooth,
+          sharpen,
+          grayscale,
+          backdropMode,
+          bgColor,
+          bgGradient,
+          bgImageUrl,
+          bgImageBlur,
+          bgImageFit,
+          cutoutMaskCanvas: masksRef.current[activeItem.id] ?? null,
+          maskFeather,
+          maskShrink,
+          decontaminate,
+        });
+        if (cancelled) {
+          URL.revokeObjectURL(res.previewUrl);
+          URL.revokeObjectURL(res.originalUrl);
+          return;
+        }
+        URL.revokeObjectURL(res.originalUrl);
+        createdUrl = res.previewUrl;
+        setCropStagePreviewUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return createdUrl;
+        });
+      } catch {
+        // Fallback to existing preview if needed
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeTool,
+    activeItem,
+    rotateDeg,
+    fineAngle,
+    flipH,
+    flipV,
+    brightness,
+    contrast,
+    highlights,
+    shadows,
+    saturation,
+    vibrance,
+    warmth,
+    tint,
+    skinSmooth,
+    sharpen,
+    grayscale,
+    backdropMode,
+    bgColor,
+    bgGradient,
+    bgImageUrl,
+    bgImageBlur,
+    bgImageFit,
+    maskFeather,
+    maskShrink,
+    decontaminate,
+    maskVersion,
+  ]);
 
   const applyColorLook = (look: ColorLookPreset) => {
     pushHistory();
@@ -996,6 +1209,9 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
     setPanY(0);
     setFlipH(false);
     setFlipV(false);
+    setAppliedCropRect(null);
+    setDraftCropRect(FULL_CROP_RECT);
+    setActiveTool('move');
     setGrayscale(false);
     setBrightness(100);
     setContrast(100);
@@ -1022,6 +1238,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       panY: 0,
       flipH: false,
       flipV: false,
+      cropRect: null,
       activeLook: 'natural',
       grayscale: false,
       brightness: 100,
@@ -1043,10 +1260,11 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
     });
   };
 
-  // Gemini + ISNet Neural AI Background Cutout handler
+  // AI Cutout handler (supports auto-applying any chosen solid/gradient/photo backdrop!)
   const handleRunAiCutout = async (
     desiredMode?: BackdropMode,
-    cutoutMode: 'fast' | 'ultra-hd' = 'fast'
+    cutoutMode: 'fast' | 'ultra-hd' = 'fast',
+    extraOverrides?: Partial<EditorSnapshot>
   ) => {
     if (!activeItem) return;
     setAiBusy(true);
@@ -1075,8 +1293,13 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       const nextFormat = targetMode === 'transparent' ? 'image/png' : format;
       setBackdropMode(targetMode);
       if (nextFormat !== format) setFormat(nextFormat);
+      if (targetMode === 'transparent') setCheckerBg(true);
       setSplitCompare(false);
-      await runCompression(items, { backdropMode: targetMode, format: nextFormat });
+      await runCompression(items, {
+        ...extraOverrides,
+        backdropMode: targetMode,
+        format: nextFormat,
+      });
     } catch (err) {
       setAiError(
         err instanceof Error
@@ -1088,6 +1311,44 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
     } finally {
       setAiBusy(false);
       setAiProgress(0);
+    }
+  };
+
+  // One-click backdrop switch: auto-runs AI Cutout if subject hasn't been cut out yet
+  const applyBackdropChoice = async (
+    mode: BackdropMode,
+    overrides: Partial<EditorSnapshot> = {}
+  ) => {
+    if (!activeItem) return;
+    if (mode !== 'original' && !masksRef.current[activeItem.id]) {
+      if (overrides.bgColor) setBgColor(overrides.bgColor);
+      if (overrides.bgGradient) setBgGradient(overrides.bgGradient);
+      if (overrides.bgImageUrl !== undefined) setBgImageUrl(overrides.bgImageUrl);
+      await handleRunAiCutout(mode, 'fast', overrides);
+      return;
+    }
+
+    pushHistory();
+    const nextFmt = mode === 'transparent' ? 'image/png' : format;
+    setBackdropMode(mode);
+    if (overrides.bgColor) setBgColor(overrides.bgColor);
+    if (overrides.bgGradient) setBgGradient(overrides.bgGradient);
+    if (overrides.bgImageUrl !== undefined) setBgImageUrl(overrides.bgImageUrl);
+    if (nextFmt !== format) setFormat(nextFmt);
+    if (mode === 'transparent') setCheckerBg(true);
+    await runCompression(items, { ...overrides, backdropMode: mode, format: nextFmt });
+  };
+
+  const handleUploadCustomBackground = async (file: File | null) => {
+    if (!file || !file.type.startsWith('image/')) return;
+    const objUrl = URL.createObjectURL(file);
+    try {
+      await loadImageElement(objUrl);
+      uploadedBgUrlsRef.current.push(objUrl);
+      setBgImageName(file.name);
+      await applyBackdropChoice('image', { bgImageUrl: objUrl });
+    } catch {
+      URL.revokeObjectURL(objUrl);
     }
   };
 
@@ -1165,6 +1426,17 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       const stageW = isQuarterTurn ? rawH : rawW;
       const stageH = isQuarterTurn ? rawW : rawH;
 
+      const crop = appliedCropRect;
+      const hasCustomCrop =
+        Boolean(crop) &&
+        (crop!.x > 0.002 || crop!.y > 0.002 || crop!.w < 0.996 || crop!.h < 0.996);
+      const cropNormX = hasCustomCrop ? crop!.x : 0;
+      const cropNormY = hasCustomCrop ? crop!.y : 0;
+      const cropNormW = hasCustomCrop ? crop!.w : 1;
+      const cropNormH = hasCustomCrop ? crop!.h : 1;
+      const cropStageW = Math.max(1, Math.round(stageW * cropNormW));
+      const cropStageH = Math.max(1, Math.round(stageH * cropNormH));
+
       const border = Math.max(0, Math.min(Math.floor(Math.min(outW, outH) * 0.15), borderPx));
       const innerX = border;
       const innerY = border;
@@ -1188,23 +1460,27 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
       const pY = Math.max(-100, Math.min(100, panY)) / 100;
 
       if (targetW && targetH && fitMode === 'contain') {
-        scale = Math.min(innerW / stageW, innerH / stageH) * zoom;
-        const drawW = stageW * scale;
-        const drawH = stageH * scale;
+        scale = Math.min(innerW / cropStageW, innerH / cropStageH) * zoom;
+        const drawW = cropStageW * scale;
+        const drawH = cropStageH * scale;
         dx = innerX + (innerW - drawW) / 2 + pX * innerW * 0.4;
         dy = innerY + (innerH - drawH) / 2 + pY * innerH * 0.4;
       } else {
-        scale = Math.max(innerW / stageW, innerH / stageH) * zoom;
-        const drawW = stageW * scale;
-        const drawH = stageH * scale;
+        scale = Math.max(innerW / cropStageW, innerH / cropStageH) * zoom;
+        const drawW = cropStageW * scale;
+        const drawH = cropStageH * scale;
         const maxShiftX = Math.max(innerW * 0.3, (drawW - innerW) / 2);
         const maxShiftY = Math.max(innerH * 0.3, (drawH - innerH) / 2);
         dx = innerX + (innerW - drawW) / 2 + pX * maxShiftX;
         dy = innerY + (innerH - drawH) / 2 + pY * maxShiftY;
       }
 
-      const sxStage = (ox - dx) / scale - stageW / 2;
-      const syStage = (oy - dy) / scale - stageH / 2;
+      const cx = (ox - dx) / scale;
+      const cy = (oy - dy) / scale;
+      const oxOriented = cx + cropNormX * stageW;
+      const oyOriented = cy + cropNormY * stageH;
+      const sxStage = oxOriented - stageW / 2;
+      const syStage = oyOriented - stageH / 2;
 
       const theta = ((rotateDeg + fineAngle) * Math.PI) / 180;
       const cos = Math.cos(-theta);
@@ -1229,6 +1505,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
     },
     [
       activeItem,
+      appliedCropRect,
       borderPx,
       brushSize,
       customH,
@@ -1304,8 +1581,117 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
     if (ctx) ctx.clearRect(0, 0, ov.width, ov.height);
   };
 
+  const openCropTool = () => {
+    setDraftCropRect(appliedCropRect ? { ...appliedCropRect } : { x: 0.08, y: 0.08, w: 0.84, h: 0.84 });
+    setActiveTool('crop');
+    setSplitCompare(false);
+  };
+
+  const getCropAspectRatioValue = (asp: CropAspectPreset): number | null => {
+    if (asp === '1:1') return 1;
+    if (asp === '4:5') return 4 / 5;
+    if (asp === '3:2') return 3 / 2;
+    if (asp === '16:9') return 16 / 9;
+    if (asp === '35:45') return 35 / 45;
+    return null;
+  };
+
+  const cropStageMetrics = useMemo(() => {
+    const rawW = activeItem?.output?.originalWidth || 1;
+    const rawH = activeItem?.output?.originalHeight || 1;
+    const isQ = rotateDeg === 90 || rotateDeg === 270;
+    const stageW = isQ ? rawH : rawW;
+    const stageH = isQ ? rawW : rawH;
+    const dispScale = Math.min(viewportSize.w / stageW, viewportSize.h / stageH);
+    const dispW = stageW * dispScale;
+    const dispH = stageH * dispScale;
+    const left = (viewportSize.w - dispW) / 2;
+    const top = (viewportSize.h - dispH) / 2;
+    return { stageW, stageH, dispW, dispH, left, top };
+  }, [activeItem?.output?.originalWidth, activeItem?.output?.originalHeight, rotateDeg, viewportSize]);
+
+  const selectCropAspectPreset = (asp: CropAspectPreset) => {
+    setCropAspect(asp);
+    const ratio = getCropAspectRatioValue(asp);
+    if (!ratio) return;
+    const { stageW, stageH } = cropStageMetrics;
+    const normRatio = ratio * (stageH / stageW);
+    setDraftCropRect((prev) => {
+      const cx = prev.x + prev.w / 2;
+      const cy = prev.y + prev.h / 2;
+      let w = prev.w;
+      let h = w / normRatio;
+      if (h > 0.96) {
+        h = 0.96;
+        w = h * normRatio;
+      }
+      if (w > 0.96) {
+        w = 0.96;
+        h = w / normRatio;
+      }
+      w = Math.max(0.08, Math.min(1, w));
+      h = Math.max(0.08, Math.min(1, h));
+      const x = Math.max(0, Math.min(1 - w, cx - w / 2));
+      const y = Math.max(0, Math.min(1 - h, cy - h / 2));
+      return { x, y, w, h };
+    });
+  };
+
+  const startCropHandleDrag = (
+    handle: CropDragHandle,
+    e: React.PointerEvent<HTMLElement>
+  ) => {
+    e.stopPropagation();
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    cropDragRef.current = {
+      active: true,
+      handle,
+      startX: e.clientX,
+      startY: e.clientY,
+      initRect: { ...draftCropRect },
+    };
+  };
+
+  const handleApplyCrop = async () => {
+    pushHistory();
+    const clamped: NormalizedCropRect = {
+      x: Math.max(0, Math.min(0.92, draftCropRect.x)),
+      y: Math.max(0, Math.min(0.92, draftCropRect.y)),
+      w: Math.max(0.08, Math.min(1 - draftCropRect.x, draftCropRect.w)),
+      h: Math.max(0.08, Math.min(1 - draftCropRect.y, draftCropRect.h)),
+    };
+    setAppliedCropRect(clamped);
+    // Keep Passport preset if user explicitly cropped with 35:45 passport ratio; otherwise switch to Original so cropped aspect is preserved verbatim
+    const nextPreset: SizePresetId =
+      cropAspect !== '35:45' && preset !== 'original' && preset !== 'custom'
+        ? 'original'
+        : preset;
+    if (nextPreset !== preset) setPreset(nextPreset);
+    setPanX(0);
+    setPanY(0);
+    setZoom(1);
+    setActiveTool('move');
+    await runCompression(items, {
+      cropRect: clamped,
+      preset: nextPreset,
+      panX: 0,
+      panY: 0,
+      zoom: 1,
+    });
+  };
+
+  const handleResetCrop = async () => {
+    pushHistory();
+    setAppliedCropRect(null);
+    setDraftCropRect(FULL_CROP_RECT);
+    setActiveTool('move');
+    await runCompression(items, { cropRect: null });
+  };
+
   const handleViewportPointerDown = async (e: React.PointerEvent<HTMLDivElement>) => {
     if (!activeItem?.output) return;
+    if (activeTool === 'crop') return;
     if (activeTool === 'move') {
       dragStateRef.current = {
         dragging: true,
@@ -1382,6 +1768,84 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
   };
 
   const handleViewportPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activeTool === 'crop') {
+      if (!cropDragRef.current.active) return;
+      const { handle, startX, startY, initRect } = cropDragRef.current;
+      const dxN = (e.clientX - startX) / Math.max(1, cropStageMetrics.dispW);
+      const dyN = (e.clientY - startY) / Math.max(1, cropStageMetrics.dispH);
+      const minSize = 0.08;
+      const ratio = getCropAspectRatioValue(cropAspect);
+      const normRatio = ratio ? ratio * (cropStageMetrics.stageH / cropStageMetrics.stageW) : null;
+
+      if (handle === 'move') {
+        const nx = Math.max(0, Math.min(1 - initRect.w, initRect.x + dxN));
+        const ny = Math.max(0, Math.min(1 - initRect.h, initRect.y + dyN));
+        setDraftCropRect({ ...initRect, x: nx, y: ny });
+        return;
+      }
+
+      let x0 = initRect.x;
+      let y0 = initRect.y;
+      let x1 = initRect.x + initRect.w;
+      let y1 = initRect.y + initRect.h;
+
+      if (handle.includes('w')) x0 = Math.max(0, Math.min(x1 - minSize, initRect.x + dxN));
+      if (handle.includes('e')) x1 = Math.min(1, Math.max(x0 + minSize, initRect.x + initRect.w + dxN));
+      if (handle.includes('n')) y0 = Math.max(0, Math.min(y1 - minSize, initRect.y + dyN));
+      if (handle.includes('s')) y1 = Math.min(1, Math.max(y0 + minSize, initRect.y + initRect.h + dyN));
+
+      if (normRatio) {
+        let w = x1 - x0;
+        let h = w / normRatio;
+        if (handle === 'n' || handle === 's') {
+          h = y1 - y0;
+          w = h * normRatio;
+        }
+        if (handle.includes('n')) {
+          y0 = y1 - h;
+          if (y0 < 0) {
+            y0 = 0;
+            h = y1;
+            w = h * normRatio;
+          }
+        } else {
+          y1 = y0 + h;
+          if (y1 > 1) {
+            y1 = 1;
+            h = 1 - y0;
+            w = h * normRatio;
+          }
+        }
+        if (handle.includes('w')) {
+          x0 = x1 - w;
+          if (x0 < 0) {
+            x0 = 0;
+            w = x1;
+            h = w / normRatio;
+            if (handle.includes('n')) y0 = y1 - h;
+            else y1 = y0 + h;
+          }
+        } else {
+          x1 = x0 + w;
+          if (x1 > 1) {
+            x1 = 1;
+            w = 1 - x0;
+            h = w / normRatio;
+            if (handle.includes('n')) y0 = y1 - h;
+            else y1 = y0 + h;
+          }
+        }
+      }
+
+      setDraftCropRect({
+        x: Math.max(0, x0),
+        y: Math.max(0, y0),
+        w: Math.max(minSize, x1 - x0),
+        h: Math.max(minSize, y1 - y0),
+      });
+      return;
+    }
+
     if (activeTool === 'move') {
       if (!dragStateRef.current.dragging) return;
       const dx = e.clientX - dragStateRef.current.startX;
@@ -1417,6 +1881,9 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
   };
 
   const finishViewportPointerAction = () => {
+    if (cropDragRef.current.active) {
+      cropDragRef.current.active = false;
+    }
     if (dragStateRef.current.dragging) {
       dragStateRef.current.dragging = false;
       pushHistory();
@@ -1786,6 +2253,20 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
 
                 <button
                   type="button"
+                  onClick={() => (activeTool === 'crop' ? setActiveTool('move') : openCropTool())}
+                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    activeTool === 'crop'
+                      ? 'border-indigo-600 bg-indigo-600 text-white'
+                      : appliedCropRect
+                      ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'
+                      : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                  }`}
+                >
+                  <Crop className="h-3.5 w-3.5" />
+                  <span>{lang === 'bn' ? 'ক্রপ' : 'Crop'}</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setSplitCompare((s) => !s)}
                   className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
                     splitCompare
@@ -1839,7 +2320,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveTool('move')}
-                  title={lang === 'bn' ? 'মুভ ও ক্রপ (Drag Pan)' : 'Move / Pan Tool'}
+                  title={lang === 'bn' ? 'মুভ ও জুম (Drag Pan)' : 'Move / Pan Tool'}
                   className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
                     activeTool === 'move'
                       ? 'bg-blue-600 text-white shadow-sm'
@@ -1851,12 +2332,25 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
 
                 <button
                   type="button"
+                  onClick={() => (activeTool === 'crop' ? setActiveTool('move') : openCropTool())}
+                  title={lang === 'bn' ? 'ছবি ক্রপ করুন (Crop Image)' : 'Interactive Crop Image'}
+                  className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
+                    activeTool === 'crop'
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                  }`}
+                >
+                  <Crop className="h-4 w-4" />
+                </button>
+
+                <button
+                  type="button"
                   disabled={aiBusy}
                   onClick={() => {
                     setDockTab('cutout');
                     handleRunAiCutout();
                   }}
-                  title={lang === 'bn' ? 'AI দিয়ে ব্যাকগ্রাউন্ড রিমুভ' : 'AI Magic Cutout (Gemini)'}
+                  title={lang === 'bn' ? 'AI দিয়ে ব্যাকগ্রাউন্ড রিমুভ' : 'AI Remove Background'}
                   className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-600 text-white transition-colors hover:bg-blue-500 disabled:opacity-50"
                 >
                   {aiBusy ? (
@@ -1972,7 +2466,79 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
 
               {/* Main Darkroom Canvas Stage */}
               <div className="flex-1 space-y-2.5">
-                {activeTool !== 'move' && (
+                {/* Active Crop Controls Bar */}
+                {activeTool === 'crop' && (
+                  <div className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/80 p-2.5 text-xs dark:border-indigo-900/60 dark:bg-indigo-950/40">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-indigo-950 dark:text-indigo-200">
+                        {lang === 'bn'
+                          ? 'বক্সের কোণা টেনে ক্রপ এরিয়া ঠিক করুন'
+                          : 'Drag corners or edges to frame your crop'}
+                      </span>
+                      <span className="font-mono text-[11px] font-semibold tabular-nums text-indigo-700 dark:text-indigo-300">
+                        {Math.round(cropStageMetrics.stageW * draftCropRect.w)}×
+                        {Math.round(cropStageMetrics.stageH * draftCropRect.h)} px
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1">
+                        {(
+                          [
+                            { id: 'free', label: lang === 'bn' ? 'ফ্রি' : 'Free' },
+                            { id: '1:1', label: '1:1' },
+                            { id: '4:5', label: '4:5' },
+                            { id: '3:2', label: '3:2' },
+                            { id: '16:9', label: '16:9' },
+                            { id: '35:45', label: lang === 'bn' ? 'পাসপোর্ট' : '35:45' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => selectCropAspectPreset(opt.id)}
+                            className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
+                              cropAspect === opt.id
+                                ? 'bg-indigo-600 text-white'
+                                : 'bg-white text-slate-700 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        {appliedCropRect && (
+                          <button
+                            type="button"
+                            onClick={handleResetCrop}
+                            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                          >
+                            {lang === 'bn' ? 'ক্রপ রিসেট' : 'Reset'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setActiveTool('move')}
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                        >
+                          {lang === 'bn' ? 'বাতিল' : 'Cancel'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleApplyCrop}
+                          className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                        >
+                          <Check className="h-3 w-3" />
+                          <span>{lang === 'bn' ? 'ক্রপ প্রয়োগ করুন' : 'Apply Crop'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeTool !== 'move' && activeTool !== 'crop' && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-1.5 text-xs dark:border-blue-900/50 dark:bg-blue-950/40">
                     <span className="font-semibold text-blue-900 dark:text-blue-200">
                       {activeTool === 'magic-erase'
@@ -2008,14 +2574,46 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   </div>
                 )}
 
+                {/* Clean non-overlapping Canvas Info Bar (never collides or covers photo on mobile) */}
+                {activeItem?.output && (
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-900">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                      <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                      <span>
+                        {splitCompare
+                          ? `${lang === 'bn' ? 'আসল' : 'BEFORE'} · ${formatBytes(activeItem.output.originalSize)}`
+                          : `${activeItem.output.originalWidth}×${activeItem.output.originalHeight}`}
+                      </span>
+                      {activeItem && aiLabels[activeItem.id] && (
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          AI: {aiLabels[activeItem.id]}
+                        </span>
+                      )}
+                    </span>
+
+                    <span className="rounded-md bg-blue-600 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-white">
+                      {activeItem.output.width}×{activeItem.output.height} ·{' '}
+                      {formatBytes(activeItem.output.compressedSize)}
+                    </span>
+                  </div>
+                )}
+
                 <div
                   ref={viewportRef}
                   onPointerDown={handleViewportPointerDown}
                   onPointerMove={handleViewportPointerMove}
                   onPointerUp={finishViewportPointerAction}
                   onPointerLeave={finishViewportPointerAction}
-                  className={`relative h-[360px] w-full touch-none select-none overflow-hidden rounded-2xl border border-slate-200 sm:h-[430px] dark:border-slate-800 ${
-                    activeTool === 'move' ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'
+                  className={`relative h-[340px] w-full select-none overflow-hidden rounded-2xl border border-slate-200 sm:h-[430px] dark:border-slate-800 ${
+                    activeTool === 'move' && zoom <= 1.02 && preset === 'original'
+                      ? 'touch-pan-y'
+                      : 'touch-none'
+                  } ${
+                    activeTool === 'crop'
+                      ? 'cursor-default'
+                      : activeTool === 'move'
+                      ? 'cursor-grab active:cursor-grabbing'
+                      : 'cursor-crosshair'
                   } ${
                     checkerBg && backdropMode === 'transparent'
                       ? 'bg-[linear-gradient(45deg,#cbd5e1_25%,transparent_25%,transparent_75%,#cbd5e1_75%,#cbd5e1),linear-gradient(45deg,#cbd5e1_25%,transparent_25%,transparent_75%,#cbd5e1_75%,#cbd5e1)] [background-position:0_0,8px_8px] [background-size:16px_16px] bg-white dark:bg-slate-900 dark:bg-[linear-gradient(45deg,#1e293b_25%,transparent_25%,transparent_75%,#1e293b_75%,#1e293b),linear-gradient(45deg,#1e293b_25%,transparent_25%,transparent_75%,#1e293b_75%,#1e293b)]'
@@ -2025,13 +2623,98 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   {activeItem?.output && (
                     <>
                       <img
-                        src={activeItem.output.previewUrl}
+                        src={
+                          activeTool === 'crop' && cropStagePreviewUrl
+                            ? cropStagePreviewUrl
+                            : activeItem.output.previewUrl
+                        }
                         alt="Photoshop studio canvas preview"
                         draggable={false}
                         className="h-full w-full object-contain"
                       />
 
-                      {splitCompare && (
+                      {/* Interactive Crop Box Overlay */}
+                      {activeTool === 'crop' && (
+                        <div
+                          className="pointer-events-none absolute overflow-hidden"
+                          style={{
+                            left: cropStageMetrics.left,
+                            top: cropStageMetrics.top,
+                            width: cropStageMetrics.dispW,
+                            height: cropStageMetrics.dispH,
+                          }}
+                        >
+                          <div
+                            onPointerDown={(e) => startCropHandleDrag('move', e)}
+                            className="pointer-events-auto absolute cursor-move border-2 border-white shadow-[0_0_0_9999px_rgba(2,6,23,0.58)]"
+                            style={{
+                              left: `${draftCropRect.x * 100}%`,
+                              top: `${draftCropRect.y * 100}%`,
+                              width: `${draftCropRect.w * 100}%`,
+                              height: `${draftCropRect.h * 100}%`,
+                            }}
+                          >
+                            {/* Rule of thirds grid */}
+                            <div className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
+                              {Array.from({ length: 9 }).map((_, idx) => (
+                                <div key={idx} className="border border-white/25" />
+                              ))}
+                            </div>
+
+                            {/* 4 Corner + 4 Edge Handles */}
+                            <button
+                              type="button"
+                              aria-label="Resize top left"
+                              onPointerDown={(e) => startCropHandleDrag('nw', e)}
+                              className="absolute -left-2 -top-2 h-5 w-5 cursor-nwse-resize rounded-sm border-2 border-white bg-indigo-600 shadow"
+                            />
+                            <button
+                              type="button"
+                              aria-label="Resize top right"
+                              onPointerDown={(e) => startCropHandleDrag('ne', e)}
+                              className="absolute -right-2 -top-2 h-5 w-5 cursor-nesw-resize rounded-sm border-2 border-white bg-indigo-600 shadow"
+                            />
+                            <button
+                              type="button"
+                              aria-label="Resize bottom left"
+                              onPointerDown={(e) => startCropHandleDrag('sw', e)}
+                              className="absolute -bottom-2 -left-2 h-5 w-5 cursor-nesw-resize rounded-sm border-2 border-white bg-indigo-600 shadow"
+                            />
+                            <button
+                              type="button"
+                              aria-label="Resize bottom right"
+                              onPointerDown={(e) => startCropHandleDrag('se', e)}
+                              className="absolute -bottom-2 -right-2 h-5 w-5 cursor-nwse-resize rounded-sm border-2 border-white bg-indigo-600 shadow"
+                            />
+                            <button
+                              type="button"
+                              aria-label="Resize top edge"
+                              onPointerDown={(e) => startCropHandleDrag('n', e)}
+                              className="absolute -top-1.5 left-1/2 h-3 w-8 -translate-x-1/2 cursor-ns-resize rounded-full bg-white shadow"
+                            />
+                            <button
+                              type="button"
+                              aria-label="Resize bottom edge"
+                              onPointerDown={(e) => startCropHandleDrag('s', e)}
+                              className="absolute -bottom-1.5 left-1/2 h-3 w-8 -translate-x-1/2 cursor-ns-resize rounded-full bg-white shadow"
+                            />
+                            <button
+                              type="button"
+                              aria-label="Resize left edge"
+                              onPointerDown={(e) => startCropHandleDrag('w', e)}
+                              className="absolute -left-1.5 top-1/2 h-8 w-3 -translate-y-1/2 cursor-ew-resize rounded-full bg-white shadow"
+                            />
+                            <button
+                              type="button"
+                              aria-label="Resize right edge"
+                              onPointerDown={(e) => startCropHandleDrag('e', e)}
+                              className="absolute -right-1.5 top-1/2 h-8 w-3 -translate-y-1/2 cursor-ew-resize rounded-full bg-white shadow"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {splitCompare && activeTool !== 'crop' && (
                         <div
                           className="pointer-events-none absolute inset-0 overflow-hidden"
                           style={{ clipPath: `inset(0 ${100 - splitPos}% 0 0)` }}
@@ -2045,7 +2728,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                         </div>
                       )}
 
-                      {splitCompare && (
+                      {splitCompare && activeTool !== 'crop' && (
                         <div
                           className="pointer-events-none absolute inset-y-0 w-0.5 bg-blue-500 shadow-sm"
                           style={{ left: `${splitPos}%` }}
@@ -2059,7 +2742,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                       />
 
                       {/* Passport Alignment Guide */}
-                      {showHeadGuide && preset !== 'original' && preset !== 'sig_300_80' && (
+                      {showHeadGuide && activeTool !== 'crop' && preset !== 'original' && preset !== 'sig_300_80' && (
                         <svg
                           viewBox="0 0 200 240"
                           className="pointer-events-none absolute inset-0 m-auto h-[82%] w-auto opacity-70"
@@ -2094,16 +2777,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                         </svg>
                       )}
 
-                      <span className="pointer-events-none absolute left-3 top-3 rounded-md bg-slate-950/75 px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
-                        {splitCompare
-                          ? `${lang === 'bn' ? 'আসল' : 'BEFORE'} · ${formatBytes(activeItem.output.originalSize)}`
-                          : `${activeItem.output.originalWidth}×${activeItem.output.originalHeight}`}
-                        {activeItem && aiLabels[activeItem.id] ? ` · AI: ${aiLabels[activeItem.id]}` : ''}
-                      </span>
-                      <span className="pointer-events-none absolute right-3 top-3 rounded-md bg-blue-600/95 px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
-                        {activeItem.output.width}×{activeItem.output.height} ·{' '}
-                        {formatBytes(activeItem.output.compressedSize)}
-                      </span>
+                      {/* Live progress spinner only when actively cutting out or rendering */}
 
                       {(processing || aiBusy) && (
                         <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-md bg-slate-950/85 px-2.5 py-1 text-[11px] font-semibold text-white">
@@ -2197,6 +2871,34 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                       className="mt-1.5 w-full accent-blue-600"
                     />
                   </div>
+                </div>
+
+                {/* 1-Tap Quick Output Size Strip (Original Full vs Passport / Job / Visa) */}
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-2 dark:border-slate-800 dark:bg-slate-950/60">
+                  <span className="px-1 text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                    {lang === 'bn' ? 'মাপ:' : 'Size:'}
+                  </span>
+                  {(
+                    [
+                      { id: 'original', en: 'Full Original', bn: 'আসল মাপ' },
+                      { id: 'passport_eu', en: 'Passport (413×531)', bn: 'পাসপোর্ট (413×531)' },
+                      { id: 'job_300', en: 'Job (300×300)', bn: 'চাকরি (300×300)' },
+                      { id: 'visa_us', en: 'Visa (600×600)', bn: 'ভিসা (600×600)' },
+                    ] as const
+                  ).map((sz) => (
+                    <button
+                      key={sz.id}
+                      type="button"
+                      onClick={() => handleSelectDimensionPreset(sz.id)}
+                      className={`min-h-[30px] rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                        preset === sz.id
+                          ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                      }`}
+                    >
+                      {lang === 'bn' ? sz.bn : sz.en}
+                    </button>
+                  ))}
                 </div>
 
                 {/* Primary Export & Next Step CTAs */}
@@ -2496,7 +3198,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
               </div>
             )}
 
-            {/* TAB 2: GEMINI AI CUTOUT, MASK BRUSHES & STUDIO BACKDROPS */}
+            {/* TAB 2: AI CUTOUT, MASK BRUSHES & ADD BACKGROUND STUDIO */}
             {dockTab === 'cutout' && (
               <div className="space-y-3.5">
                 {/* Primary AI Cutout Action */}
@@ -2505,13 +3207,13 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                     <div>
                       <p className="text-xs font-bold text-slate-900 dark:text-white">
                         {lang === 'bn'
-                          ? 'AI স্মার্ট ব্যাকগ্রাউন্ড রিমুভার (Gemini)'
-                          : 'AI Subject Cutout (Gemini Vision)'}
+                          ? 'AI স্মার্ট ব্যাকগ্রাউন্ড রিমুভার'
+                          : 'AI Subject Cutout'}
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
                         {lang === 'bn'
-                          ? 'এক ক্লিকে নিখুঁতভাবে মানুষ বা অবজেক্ট আলাদা করে স্বচ্ছ PNG বা স্টুডিও ব্যাকগ্রাউন্ড বসান।'
-                          : 'Accurately segments subjects from complex walls/outdoors for clean PNG or studio backdrops.'}
+                          ? 'এক ক্লিকে নিখুঁতভাবে মানুষ বা অবজেক্ট আলাদা করে স্বচ্ছ PNG বা নতুন ব্যাকগ্রাউন্ড যোগ করুন।'
+                          : 'Separates people or objects cleanly for transparent PNG or custom backgrounds.'}
                       </p>
                     </div>
                   </div>
@@ -2549,12 +3251,12 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                       onClick={() => handleRunAiCutout(undefined, 'ultra-hd')}
                       title={
                         lang === 'bn'
-                          ? 'জটিল কোঁকড়ানো চুল বা আউটডোর ছবির জন্য গভীর নিউরাল আল্ট্রা এইচডি মোড'
-                          : 'Deep neural Ultra HD matting for complex curly hair or busy scenes'
+                          ? 'জটিল চুল, অবজেক্ট বা আউটডোর ছবির জন্য গভীর নিউরাল আল্ট্রা এইচডি মোড'
+                          : 'Deep neural Ultra HD matting for complex hair, products, or busy scenes'
                       }
                       className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-blue-300 bg-white px-3 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-60 dark:border-blue-700 dark:bg-slate-900 dark:text-blue-300 dark:hover:bg-blue-950/60"
                     >
-                      <span>{lang === 'bn' ? 'HD হেয়ার মোড' : 'Ultra HD'}</span>
+                      <span>{lang === 'bn' ? 'HD হেয়ার/অবজেক্ট' : 'Ultra HD'}</span>
                     </button>
 
                     {activeMaskExists && (
@@ -2732,23 +3434,27 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                   </div>
                 </div>
 
-                {/* Backdrop Mode Selection: Original / Transparent / Solid / Studio Gradient */}
-                <div className="space-y-2.5">
-                  <p className="text-xs font-bold text-slate-900 dark:text-white">
-                    {lang === 'bn' ? 'ব্যাকগ্রাউন্ড ধরন' : 'Backdrop Replacement'}
-                  </p>
+                {/* Add / Replace Background: Transparent / Solid / Studio Gradient / Custom Photo */}
+                <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white">
+                      {lang === 'bn' ? 'নতুন ব্যাকগ্রাউন্ড যোগ করুন' : 'Add / Replace Background'}
+                    </p>
+                    {!activeMaskExists && (
+                      <span className="text-[10px] font-medium text-blue-600 dark:text-blue-400">
+                        {lang === 'bn' ? 'ক্লিক করলে অটো কাটআউট হবে' : 'Auto-cuts subject on click'}
+                      </span>
+                    )}
+                  </div>
+
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
                       type="button"
-                      onClick={() => {
-                        pushHistory();
-                        setBackdropMode('original');
-                        runCompression(items, { backdropMode: 'original' });
-                      }}
+                      onClick={() => applyBackdropChoice('original')}
                       className={`min-h-[38px] rounded-lg border px-2.5 text-xs font-semibold ${
                         backdropMode === 'original'
                           ? 'border-blue-600 bg-blue-50 text-blue-900 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-200'
-                          : 'border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
                       }`}
                     >
                       {lang === 'bn' ? 'আসল ব্যাকগ্রাউন্ড' : 'Original BG'}
@@ -2756,42 +3462,138 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => {
-                        pushHistory();
-                        const nextFmt = 'image/png';
-                        setBackdropMode('transparent');
-                        setFormat(nextFmt);
-                        setCheckerBg(true);
-                        runCompression(items, { backdropMode: 'transparent', format: nextFmt });
-                      }}
+                      onClick={() => applyBackdropChoice('transparent')}
                       className={`min-h-[38px] rounded-lg border px-2.5 text-xs font-semibold ${
                         backdropMode === 'transparent'
                           ? 'border-blue-600 bg-blue-50 text-blue-900 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-200'
-                          : 'border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
                       }`}
                     >
                       {lang === 'bn' ? 'স্বচ্ছ (Transparent PNG)' : 'Transparent PNG'}
                     </button>
                   </div>
 
+                  {/* Custom Photo / Scene Background Section */}
+                  <div className="space-y-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                    <div className="flex items-center justify-between">
+                      <p className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                        {lang === 'bn' ? 'ছবি বা সিন ব্যাকগ্রাউন্ড দিন' : 'Photo / Scene Background'}
+                      </p>
+                      <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700">
+                        <ImagePlus className="h-3.5 w-3.5" />
+                        <span>{lang === 'bn' ? 'নিজের ছবি দিন' : 'Upload BG Photo'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => {
+                            handleUploadCustomBackground(e.target.files?.[0] ?? null);
+                            e.target.value = '';
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+
+                    {bgImageName && backdropMode === 'image' && (
+                      <p className="truncate text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+                        {lang === 'bn' ? 'কাস্টম ব্যাকগ্রাউন্ড:' : 'Custom BG:'} {bgImageName}
+                      </p>
+                    )}
+
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {STUDIO_IMAGE_BACKDROPS.map((scene) => {
+                        const active = backdropMode === 'image' && bgImageUrl === scene.dataUrl;
+                        return (
+                          <button
+                            key={scene.id}
+                            type="button"
+                            onClick={() => {
+                              setBgImageName(null);
+                              applyBackdropChoice('image', { bgImageUrl: scene.dataUrl });
+                            }}
+                            title={lang === 'bn' ? scene.labelBn : scene.labelEn}
+                            className={`group flex flex-col items-center gap-1 rounded-lg border p-1 transition-colors ${
+                              active
+                                ? 'border-blue-600 bg-blue-50 dark:border-blue-500 dark:bg-blue-950/60'
+                                : 'border-slate-200 bg-slate-50 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950'
+                            }`}
+                          >
+                            <img
+                              src={scene.dataUrl}
+                              alt={scene.labelEn}
+                              className="h-7 w-full rounded object-cover"
+                            />
+                            <span className="w-full truncate text-center text-[9px] font-semibold text-slate-700 dark:text-slate-300">
+                              {lang === 'bn' ? scene.labelBn : scene.labelEn}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {backdropMode === 'image' && bgImageUrl && (
+                      <div className="grid grid-cols-2 gap-2.5 rounded-lg bg-slate-50 p-2 dark:bg-slate-950">
+                        <div>
+                          <div className="flex justify-between text-[10px] font-semibold text-slate-600 dark:text-slate-400">
+                            <span>{lang === 'bn' ? 'ব্যাকগ্রাউন্ড ব্লার (Bokeh)' : 'BG Blur (Bokeh)'}</span>
+                            <span className="font-mono">{bgImageBlur}px</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={20}
+                            step={1}
+                            value={bgImageBlur}
+                            onChange={(e) => {
+                              const v = Number(e.target.value);
+                              setBgImageBlur(v);
+                              scheduleReprocess({ bgImageBlur: v });
+                            }}
+                            onMouseUp={() => runCompression(items, { bgImageBlur })}
+                            className="mt-1 w-full accent-blue-600"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400">
+                            {lang === 'bn' ? 'ছবির ফিট' : 'BG Image Fit'}
+                          </label>
+                          <div className="mt-1 grid h-7 grid-cols-2 rounded bg-slate-200/80 p-0.5 dark:bg-slate-800">
+                            {(['cover', 'contain'] as const).map((fitOpt) => (
+                              <button
+                                key={fitOpt}
+                                type="button"
+                                onClick={() => {
+                                  setBgImageFit(fitOpt);
+                                  runCompression(items, { bgImageFit: fitOpt });
+                                }}
+                                className={`rounded text-[10px] font-semibold ${
+                                  bgImageFit === fitOpt
+                                    ? 'bg-white text-slate-900 dark:bg-slate-700 dark:text-white'
+                                    : 'text-slate-600 dark:text-slate-400'
+                                }`}
+                              >
+                                {fitOpt === 'cover' ? (lang === 'bn' ? 'পূর্ণ' : 'Fill') : lang === 'bn' ? 'ফিট' : 'Fit'}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Solid Swatches + Custom Color */}
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-3 gap-1.5 border-t border-slate-100 pt-2.5 dark:border-slate-800">
                     {SOLID_BACKDROPS.map((sw) => {
                       const active = backdropMode === 'solid' && bgColor === sw.hex;
                       return (
                         <button
                           key={sw.hex}
                           type="button"
-                          onClick={() => {
-                            pushHistory();
-                            setBackdropMode('solid');
-                            setBgColor(sw.hex);
-                            runCompression(items, { backdropMode: 'solid', bgColor: sw.hex });
-                          }}
+                          onClick={() => applyBackdropChoice('solid', { bgColor: sw.hex })}
                           className={`flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2 text-[11px] font-semibold ${
                             active
                               ? 'border-blue-600 bg-blue-50 text-blue-900 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-200'
-                              : 'border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                              : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
                           }`}
                         >
                           <span
@@ -2814,7 +3616,7 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                     })}
                   </div>
 
-                  <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-1.5 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 dark:border-slate-800 dark:bg-slate-950">
                     <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                       {lang === 'bn' ? 'কাস্টম সলিড রঙ' : 'Custom Solid Color'}
                     </span>
@@ -2822,9 +3624,14 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                       type="color"
                       value={bgColor}
                       onChange={(e) => {
-                        setBackdropMode('solid');
-                        setBgColor(e.target.value);
-                        scheduleReprocess({ backdropMode: 'solid', bgColor: e.target.value });
+                        const val = e.target.value;
+                        if (activeItem && !masksRef.current[activeItem.id]) {
+                          void applyBackdropChoice('solid', { bgColor: val });
+                        } else {
+                          setBackdropMode('solid');
+                          setBgColor(val);
+                          scheduleReprocess({ backdropMode: 'solid', bgColor: val });
+                        }
                       }}
                       className="h-7 w-9 cursor-pointer rounded border border-slate-300 bg-white p-0.5"
                     />
@@ -2845,20 +3652,15 @@ export const ImageCompressorTool: React.FC<ImageCompressorToolProps> = ({
                           <button
                             key={gr.id}
                             type="button"
-                            onClick={() => {
-                              pushHistory();
-                              const nextG = { from: gr.from, to: gr.to };
-                              setBackdropMode('gradient');
-                              setBgGradient(nextG);
-                              runCompression(items, {
-                                backdropMode: 'gradient',
-                                bgGradient: nextG,
-                              });
-                            }}
+                            onClick={() =>
+                              applyBackdropChoice('gradient', {
+                                bgGradient: { from: gr.from, to: gr.to },
+                              })
+                            }
                             className={`flex min-h-[36px] items-center gap-2 rounded-lg border px-2 text-left text-[11px] font-semibold ${
                               active
                                 ? 'border-blue-600 bg-blue-50 text-blue-900 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-200'
-                                : 'border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                                : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
                             }`}
                           >
                             <span

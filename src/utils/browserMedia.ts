@@ -10,7 +10,14 @@ export function formatBytes(bytes: number): string {
   return `${(mb / 1024).toFixed(2)} GB`;
 }
 
-export type BackdropMode = 'original' | 'transparent' | 'solid' | 'gradient';
+export type BackdropMode = 'original' | 'transparent' | 'solid' | 'gradient' | 'image';
+
+export interface NormalizedCropRect {
+  x: number; // 0..1
+  y: number; // 0..1
+  w: number; // 0..1
+  h: number; // 0..1
+}
 
 export interface ImageHistogram {
   r: number[];
@@ -33,6 +40,7 @@ export interface ImageProcessOptions {
   panY?: number; // -100 to +100
   flipH?: boolean;
   flipV?: boolean;
+  cropRect?: NormalizedCropRect | null;
   // Photoshop / Camera Raw tone & retouch controls
   brightness?: number; // 60..150, default 100
   contrast?: number; // 60..160, default 100
@@ -50,6 +58,9 @@ export interface ImageProcessOptions {
   backdropMode?: BackdropMode;
   bgColor?: string | null;
   bgGradient?: { from: string; to: string } | null;
+  bgImageUrl?: string | null;
+  bgImageBlur?: number; // 0..24
+  bgImageFit?: 'cover' | 'contain';
   cutoutMaskCanvas?: HTMLCanvasElement | null;
   maskFeather?: number; // 0..10
   maskShrink?: number; // -8..+8
@@ -240,13 +251,21 @@ async function getMediaPipeSegmenter() {
 }
 
 /**
- * Quietly warms the lightweight ~2MB portrait cutout engine in the background
- * right after the user selects an image so clicking "AI Remove Background" runs in ~0.3s.
+ * Quietly warms the ISNet neural cutout engine in the background after upload
+ * so clicking "AI Remove Background" or choosing a new background feels instant.
  */
 export function preloadCutoutEngine(): void {
-  void getMediaPipeSegmenter().catch(() => {
-    // Silent warm-up; errors handled on explicit user action if needed
-  });
+  void import('@imgly/background-removal')
+    .then(({ preload }) =>
+      preload({
+        model: 'isnet_quint8',
+        device: 'cpu',
+        proxyToWorker: false,
+      })
+    )
+    .catch(() => {
+      // Silent warm-up; errors handled on explicit user action if needed
+    });
 }
 
 function refinePortraitMatteHighRes(
@@ -385,14 +404,46 @@ function refinePortraitMatteHighRes(
     return { dist: bestD, rgb: bestRgb };
   };
 
-  // Detect whether center torso clothing actually matches the backdrop color (protects white shirts on white walls)
+  // Locate dynamic foreground bounding box from high-confidence pixels (works for off-center & full-body portraits)
+  let fgMinX = mw;
+  let fgMaxX = 0;
+  let fgMinY = mh;
+  let fgMaxY = 0;
+  let fgHighCount = 0;
+  const bStep = Math.max(2, Math.floor(Math.min(mw, mh) / 64));
+  for (let y = 0; y < mh; y += bStep) {
+    const row = y * mw;
+    for (let x = 0; x < mw; x += bStep) {
+      if (confBuf[row + x] >= 0.85) {
+        fgHighCount++;
+        if (x < fgMinX) fgMinX = x;
+        if (x > fgMaxX) fgMaxX = x;
+        if (y < fgMinY) fgMinY = y;
+        if (y > fgMaxY) fgMaxY = y;
+      }
+    }
+  }
+  if (fgHighCount === 0) {
+    fgMinX = Math.floor(mw * 0.25);
+    fgMaxX = Math.floor(mw * 0.75);
+    fgMinY = Math.floor(mh * 0.1);
+    fgMaxY = Math.floor(mh * 0.9);
+  }
+  const fgW = Math.max(1, fgMaxX - fgMinX);
+  const fgH = Math.max(1, fgMaxY - fgMinY);
+
+  // Detect whether subject torso clothing actually matches the backdrop color (protects white shirts on white walls)
   let shirtMatchesWall = false;
   if (hasStudioWall) {
     let torsoSampleCount = 0;
     let torsoMatchCount = 0;
     const tStep = Math.max(3, Math.floor(Math.min(mw, mh) / 40));
-    for (let y = Math.floor(mh * 0.58); y < Math.floor(mh * 0.92); y += tStep) {
-      for (let x = Math.floor(mw * 0.36); x < Math.floor(mw * 0.64); x += tStep) {
+    const tyStart = Math.floor(fgMinY + fgH * 0.45);
+    const tyEnd = Math.min(mh, Math.floor(fgMinY + fgH * 0.92));
+    const txStart = Math.floor(fgMinX + fgW * 0.22);
+    const txEnd = Math.min(mw, Math.floor(fgMinX + fgW * 0.78));
+    for (let y = tyStart; y < tyEnd; y += tStep) {
+      for (let x = txStart; x < txEnd; x += tStep) {
         const p = y * mw + x;
         if (confBuf[p] >= 0.85) {
           torsoSampleCount++;
@@ -403,39 +454,23 @@ function refinePortraitMatteHighRes(
         }
       }
     }
-    if (torsoSampleCount >= 8 && torsoMatchCount / torsoSampleCount >= 0.45) {
+    if (torsoSampleCount >= 6 && torsoMatchCount / torsoSampleCount >= 0.42) {
       shirtMatchesWall = true;
     }
   }
 
   const isProtectedCore = (x: number, y: number, conf: number): boolean => {
-    // Protect eyes, nose, teeth, and forehead highlights inside face center
-    if (
-      y >= mh * 0.12 &&
-      y <= mh * 0.44 &&
-      x >= mw * 0.33 &&
-      x <= mw * 0.67 &&
-      conf >= 0.82
-    ) {
+    const relX = (x - fgMinX) / fgW;
+    const relY = (y - fgMinY) / fgH;
+    // Protect eyes, nose, teeth, and forehead highlights inside upper-middle face core
+    if (relY >= 0.08 && relY <= 0.44 && relX >= 0.22 && relX <= 0.78 && conf >= 0.82) {
       return true;
     }
-    // Protect torso center (especially if wearing white/light shirt against light studio backdrop)
-    if (
-      shirtMatchesWall &&
-      y >= mh * 0.54 &&
-      x >= mw * 0.25 &&
-      x <= mw * 0.75 &&
-      conf >= 0.82
-    ) {
+    // Protect torso core (especially if wearing white/light shirt against light studio backdrop)
+    if (shirtMatchesWall && relY >= 0.42 && relX >= 0.16 && relX <= 0.84 && conf >= 0.82) {
       return true;
     }
-    if (
-      !shirtMatchesWall &&
-      y >= mh * 0.54 &&
-      x >= mw * 0.38 &&
-      x <= mw * 0.62 &&
-      conf >= 0.985
-    ) {
+    if (!shirtMatchesWall && relY >= 0.42 && relX >= 0.28 && relX <= 0.72 && conf >= 0.985) {
       return true;
     }
     return false;
@@ -846,14 +881,123 @@ async function runPortraitSegmenterMask(
   return { maskCanvas: refined, isValidPortrait: true };
 }
 
+function polishIsnetContourEdges(
+  workCanvas: HTMLCanvasElement,
+  maskCanvas: HTMLCanvasElement,
+  mw: number,
+  mh: number
+): HTMLCanvasElement {
+  const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+  const mCtx = maskCanvas.getContext('2d', { willReadFrequently: true });
+  if (!wCtx || !mCtx) return maskCanvas;
+
+  const photo = wCtx.getImageData(0, 0, mw, mh).data;
+  const maskImg = mCtx.getImageData(0, 0, mw, mh);
+  const mPx = maskImg.data;
+  const total = mw * mh;
+  const alphaCopy = new Uint8ClampedArray(total);
+  for (let p = 0; p < total; p++) {
+    alphaCopy[p] = mPx[p * 4 + 3];
+  }
+
+  // Strictly refine transition contours (never punch holes into solid interior foreground >= 242)
+  for (let y = 1; y < mh - 1; y++) {
+    for (let x = 1; x < mw - 1; x++) {
+      const p = y * mw + x;
+      const a = alphaCopy[p];
+      if (a <= 4) {
+        mPx[p * 4 + 3] = 0;
+        continue;
+      }
+      if (a >= 244) {
+        // Check if strictly adjacent to transparent exterior; if not, keep 255 solid
+        const hasTransNeighbor =
+          alphaCopy[p - 1] < 40 ||
+          alphaCopy[p + 1] < 40 ||
+          alphaCopy[p - mw] < 40 ||
+          alphaCopy[p + mw] < 40;
+        if (!hasTransNeighbor) {
+          mPx[p * 4 + 3] = 255;
+          continue;
+        }
+      }
+
+      // Compute local FG (a >= 242) and local BG (a <= 20) reference colors within 5px
+      let fgR = 0;
+      let fgG = 0;
+      let fgB = 0;
+      let fgN = 0;
+      let bgR = 0;
+      let bgG = 0;
+      let bgB = 0;
+      let bgN = 0;
+
+      for (let dy = -5; dy <= 5; dy += 2) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= mh) continue;
+        for (let dx = -5; dx <= 5; dx += 2) {
+          const nx = x + dx;
+          if (nx < 0 || nx >= mw) continue;
+          const np = ny * mw + nx;
+          const na = alphaCopy[np];
+          const nIdx = np * 4;
+          if (na >= 242) {
+            fgR += photo[nIdx];
+            fgG += photo[nIdx + 1];
+            fgB += photo[nIdx + 2];
+            fgN++;
+          } else if (na <= 20) {
+            bgR += photo[nIdx];
+            bgG += photo[nIdx + 1];
+            bgB += photo[nIdx + 2];
+            bgN++;
+          }
+        }
+      }
+
+      if (fgN > 0 && bgN > 0) {
+        const fR = fgR / fgN;
+        const fG = fgG / fgN;
+        const fB = fgB / fgN;
+        const bR = bgR / bgN;
+        const bG = bgG / bgN;
+        const bB = bgB / bgN;
+        const idx = p * 4;
+        const pr = photo[idx];
+        const pg = photo[idx + 1];
+        const pb = photo[idx + 2];
+
+        const dFg = channelRmsDist(pr, pg, pb, fR, fG, fB);
+        const dBg = channelRmsDist(pr, pg, pb, bR, bG, bB);
+        const sep = channelRmsDist(fR, fG, fB, bR, bG, bB);
+
+        if (sep > 16) {
+          // Suppress faint halo pixels along edges that match nearby background far closer than foreground
+          if (a < 185 && dBg + 6 < dFg) {
+            const ratio = Math.max(0, Math.min(1, dBg / (dBg + dFg + 1e-4)));
+            const trimmed = Math.round(a * Math.min(1, ratio * 1.35));
+            mPx[idx + 3] = trimmed <= 16 ? 0 : trimmed;
+          } else if (a > 210 && dFg + 10 < dBg) {
+            mPx[idx + 3] = 255;
+          }
+        }
+      }
+    }
+  }
+
+  mCtx.putImageData(maskImg, 0, 0);
+  return maskCanvas;
+}
+
 async function runIsnetForegroundMask(
   workCanvas: HTMLCanvasElement,
   mw: number,
   mh: number,
-  onProgress?: (pct: number) => void
+  onProgress?: (pct: number) => void,
+  modelKind: 'isnet_quint8' | 'isnet_fp16' = 'isnet_quint8'
 ): Promise<HTMLCanvasElement> {
-  // Inference at 768px max side keeps ISNet crisp while cutting CPU time in half
-  const maxInferSide = 768;
+  // 1024px inference preserves thin handlebars, mirrors, cables, fingers, and hair strands
+  const maxInferSide = 1024;
   const iScale = Math.min(1, maxInferSide / Math.max(mw, mh));
   const iw = Math.max(64, Math.round(mw * iScale));
   const ih = Math.max(64, Math.round(mh * iScale));
@@ -869,7 +1013,7 @@ async function runIsnetForegroundMask(
   const seenKeys = new Map<string, { current: number; total: number }>();
 
   const config: BgRemovalConfig = {
-    model: 'isnet_quint8',
+    model: modelKind,
     device: 'cpu',
     proxyToWorker: false,
     rescale: true,
@@ -887,10 +1031,10 @@ async function runIsnetForegroundMask(
           loaded += v.current;
           sumTotal += v.total;
         });
-        const pct = sumTotal > 0 ? Math.min(82, 20 + Math.round((loaded / sumTotal) * 62)) : 28;
+        const pct = sumTotal > 0 ? Math.min(78, 16 + Math.round((loaded / sumTotal) * 62)) : 26;
         onProgress(pct);
       } else if (key.startsWith('compute:')) {
-        const pct = total > 0 ? Math.min(96, 82 + Math.round((current / total) * 14)) : 90;
+        const pct = total > 0 ? Math.min(93, 78 + Math.round((current / total) * 15)) : 88;
         onProgress(pct);
       }
     },
@@ -913,7 +1057,7 @@ async function runIsnetForegroundMask(
     const px = imgData.data;
     for (let i = 0; i < px.length; i += 4) {
       let a = px[i + 3];
-      if (a <= 12) a = 0;
+      if (a <= 14) a = 0;
       else if (a >= 244) a = 255;
       px[i] = 255;
       px[i + 1] = 255;
@@ -921,17 +1065,44 @@ async function runIsnetForegroundMask(
       px[i + 3] = a;
     }
     oCtx.putImageData(imgData, 0, 0);
-    return outCanvas;
+
+    onProgress?.(96);
+    return polishIsnetContourEdges(workCanvas, outCanvas, mw, mh);
   } finally {
     URL.revokeObjectURL(alphaUrl);
   }
 }
 
+function generateFallbackFloodMaskCanvas(workCanvas: HTMLCanvasElement): HTMLCanvasElement {
+  const mw = workCanvas.width;
+  const mh = workCanvas.height;
+  const clone = document.createElement('canvas');
+  clone.width = mw;
+  clone.height = mh;
+  const cCtx = clone.getContext('2d', { willReadFrequently: true });
+  if (!cCtx) return workCanvas;
+  cCtx.drawImage(workCanvas, 0, 0);
+  applyFallbackFloodBackground(clone, 34, 10);
+
+  const imgData = cCtx.getImageData(0, 0, mw, mh);
+  const px = imgData.data;
+  for (let i = 0; i < px.length; i += 4) {
+    const a = px[i + 3];
+    px[i] = 255;
+    px[i + 1] = 255;
+    px[i + 2] = 255;
+    px[i + 3] = a;
+  }
+  cCtx.putImageData(imgData, 0, 0);
+  return clone;
+}
+
 /**
  * Ultra-fast pixel cutout pipeline:
- * 1) Fires non-blocking /api/remove-bg Gemini metadata analysis & key verification
- * 2) Runs lightweight ~2MB MediaPipe portrait neural segmentation + full-res color-guided edge refiner (~0.3s warm)
- * 3) Automatically engages ISNet deep neural matting only if the photo contains a non-human product/object.
+ * 1) Fires optional non-blocking /api/remove-bg Gemini metadata enrichment (never blocks or fails cutout)
+ * 2) Runs lightweight ~2MB MediaPipe portrait neural segmentation + full-res color-guided edge refiner
+ * 3) Automatically engages ISNet deep neural matting for objects/products/complex scenes or Ultra-HD mode
+ * 4) Falls back to local edge-flood mask if neural models cannot load offline
  */
 export async function generateAiCutoutMask(
   file: File,
@@ -947,7 +1118,7 @@ export async function generateAiCutoutMask(
     onProgress?.(6);
     const img = await loadImageElement(srcUrl);
 
-    // Tiny <= 256px preview for fast non-blocking Gemini metadata tagging
+    // Tiny <= 256px preview for fast optional Gemini metadata tagging
     const maxGeminiSide = 256;
     const gScale = Math.min(1, maxGeminiSide / Math.max(img.naturalWidth, img.naturalHeight));
     const gw = Math.max(48, Math.round(img.naturalWidth * gScale));
@@ -962,8 +1133,8 @@ export async function generateAiCutoutMask(
     const dataUrl = prepCanvas.toDataURL('image/jpeg', 0.8);
     const base64 = dataUrl.split(',')[1] || '';
 
-    // Sharp <= 1000px working canvas (2x+ above passport/ID dimensions, ultra fast)
-    const maxMaskSide = 1000;
+    // Sharp <= 1200px working canvas
+    const maxMaskSide = 1200;
     const mScale = Math.min(1, maxMaskSide / Math.max(img.naturalWidth, img.naturalHeight));
     const mw = Math.max(64, Math.round(img.naturalWidth * mScale));
     const mh = Math.max(64, Math.round(img.naturalHeight * mScale));
@@ -977,60 +1148,50 @@ export async function generateAiCutoutMask(
 
     onProgress?.(12);
 
-    // Non-blocking Gemini classification (never stalls cutout when Gemini API is busy)
-    let missingKeyErr: Error | null = null;
-    let resolvedLabel = 'portrait';
+    let resolvedLabel = 'subject';
 
+    // Purely optional non-blocking Gemini classification (never fails client-side cutout if key is unset)
     const geminiBgTask = fetch('/api/remove-bg', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ imageBase64: base64, mimeType: 'image/jpeg' }),
     })
       .then(async (resp) => {
-        const data = (await resp.json().catch(() => ({}))) as Partial<AiSegmentationResponse> & {
-          error?: string;
-          code?: string;
-        };
-        if (!resp.ok) {
-          if (data.code === 'MISSING_API_KEY') {
-            missingKeyErr = new Error(
-              data.error || 'GEMINI_API_KEY is not configured on the server.'
-            );
-          }
-          return;
-        }
+        if (!resp.ok) return;
+        const data = (await resp.json().catch(() => ({}))) as Partial<AiSegmentationResponse>;
         if (data.subjectLabel) {
           resolvedLabel = data.subjectLabel;
           onMetaReady?.(data.subjectLabel);
         }
       })
       .catch(() => {
-        // Ignore transient network errors for optional label metadata
+        // Ignore network errors for optional label metadata
       });
 
-    // Primary fast track: MediaPipe portrait segmenter + Chamfer Pocket Killer + Full-Res Edge Refiner
+    await Promise.race([geminiBgTask, new Promise((r) => globalThis.setTimeout(r, 180))]);
+
     let finalMask: HTMLCanvasElement | null = null;
-    if (mode !== 'ultra-hd') {
+
+    // Primary high-accuracy ISNet neural matting (handles people, hair, vehicles, mirrors, hands, and outdoor scenes cleanly)
+    const preferredModel = mode === 'ultra-hd' ? 'isnet_fp16' : 'isnet_quint8';
+    try {
+      finalMask = await runIsnetForegroundMask(workCanvas, mw, mh, onProgress, preferredModel);
+    } catch {
+      // Fallback 1: MediaPipe portrait segmenter + edge matte refiner
       try {
-        const portraitRes = await runPortraitSegmenterMask(workCanvas, mw, mh, onProgress);
-        if (portraitRes.isValidPortrait) {
-          finalMask = portraitRes.maskCanvas;
+        const portraitFallback = await runPortraitSegmenterMask(workCanvas, mw, mh, onProgress);
+        if (portraitFallback.isValidPortrait) {
+          finalMask = portraitFallback.maskCanvas;
+          if (resolvedLabel === 'subject') resolvedLabel = 'portrait';
         }
       } catch {
-        // Fall through cleanly to ISNet if MediaPipe fails
+        // ignore
       }
-    }
-
-    // Object/Product track or explicit Ultra-HD hair mode: ISNet neural foreground matting
-    if (!finalMask) {
-      if (mode !== 'ultra-hd') resolvedLabel = 'subject';
-      finalMask = await runIsnetForegroundMask(workCanvas, mw, mh, onProgress);
-    }
-
-    // Give instant check ~10ms if /api/remove-bg already returned MISSING_API_KEY locally
-    await Promise.race([geminiBgTask, new Promise((r) => globalThis.setTimeout(r, 10))]);
-    if (missingKeyErr) {
-      throw missingKeyErr;
+      // Fallback 2: Local edge-flood mask if offline
+      if (!finalMask) {
+        onProgress?.(85);
+        finalMask = generateFallbackFloodMaskCanvas(workCanvas);
+      }
     }
 
     onProgress?.(100);
@@ -1409,8 +1570,8 @@ export async function processImageFile(
       (opts.sharpen ?? 0) > 0;
 
     const workScale =
-      needsPixelPass && Math.max(rawW, rawH) > 1600
-        ? 1600 / Math.max(rawW, rawH)
+      needsPixelPass && Math.max(rawW, rawH) > 1800
+        ? 1800 / Math.max(rawW, rawH)
         : 1;
 
     const srcW = Math.max(1, Math.round(rawW * workScale));
@@ -1533,117 +1694,146 @@ export async function processImageFile(
             return minD;
           };
 
+          // Sample original photo BEFORE destination-in so we know local background colors around complex outdoor contours
+          const retouchCtxRead = retouchCanvas.getContext('2d', { willReadFrequently: true });
+          const prePhotoCopy =
+            decontamStrength > 0.02 && retouchCtxRead
+              ? new Uint8ClampedArray(retouchCtxRead.getImageData(0, 0, srcW, srcH).data)
+              : null;
+
           rCtx.save();
           rCtx.globalCompositeOperation = 'destination-in';
           rCtx.drawImage(adjMask, 0, 0, srcW, srcH);
           rCtx.restore();
 
-          // True foreground-guided edge color decontamination (replaces bright white wall spill on hair strands)
-          if (decontamStrength > 0.02) {
-            const retouchCtxRead = retouchCanvas.getContext('2d', { willReadFrequently: true });
-            if (retouchCtxRead) {
-              const imgData = retouchCtxRead.getImageData(0, 0, srcW, srcH);
-              const px = imgData.data;
-              const copy = new Uint8ClampedArray(px);
-              for (let y = 0; y < srcH; y++) {
-                for (let x = 0; x < srcW; x++) {
-                  const idx = (y * srcW + x) * 4;
-                  const a = copy[idx + 3];
-                  if (a <= 4) continue;
+          // True localized foreground-vs-background edge color decontamination (anti-halo for BOTH studio & outdoor scenes)
+          if (decontamStrength > 0.02 && retouchCtxRead) {
+            const imgData = retouchCtxRead.getImageData(0, 0, srcW, srcH);
+            const px = imgData.data;
+            const copy = new Uint8ClampedArray(px);
+            for (let y = 0; y < srcH; y++) {
+              for (let x = 0; x < srcW; x++) {
+                const idx = (y * srcW + x) * 4;
+                const a = copy[idx + 3];
+                if (a <= 4) continue;
 
-                  let nearTransparent = a < 252;
-                  if (!nearTransparent && hasUniformBg) {
-                    outerCheck: for (let dy = -2; dy <= 2; dy++) {
-                      const ny = y + dy;
-                      if (ny < 0 || ny >= srcH) continue;
-                      for (let dx = -2; dx <= 2; dx++) {
-                        const nx = x + dx;
-                        if (nx < 0 || nx >= srcW) continue;
-                        if (copy[(ny * srcW + nx) * 4 + 3] <= 48) {
-                          nearTransparent = true;
-                          break outerCheck;
-                        }
-                      }
-                    }
-                  }
-
-                  if (nearTransparent) {
-                    let sumR = 0;
-                    let sumG = 0;
-                    let sumB = 0;
-                    let count = 0;
-                    for (let dy = -3; dy <= 3; dy++) {
-                      const ny = y + dy;
-                      if (ny < 0 || ny >= srcH) continue;
-                      for (let dx = -3; dx <= 3; dx++) {
-                        const nx = x + dx;
-                        if (nx < 0 || nx >= srcW) continue;
-                        const nIdx = (ny * srcW + nx) * 4;
-                        if (copy[nIdx + 3] >= 250) {
-                          if (!hasUniformBg || minWallDist(copy[nIdx], copy[nIdx + 1], copy[nIdx + 2]) > 22) {
-                            sumR += copy[nIdx];
-                            sumG += copy[nIdx + 1];
-                            sumB += copy[nIdx + 2];
-                            count++;
-                          }
-                        }
-                      }
-                    }
-                    if (count < 2) {
-                      for (let dy = -6; dy <= 6; dy += 2) {
-                        const ny = y + dy;
-                        if (ny < 0 || ny >= srcH) continue;
-                        for (let dx = -6; dx <= 6; dx += 2) {
-                          const nx = x + dx;
-                          if (nx < 0 || nx >= srcW) continue;
-                          const nIdx = (ny * srcW + nx) * 4;
-                          if (copy[nIdx + 3] >= 248) {
-                            if (!hasUniformBg || minWallDist(copy[nIdx], copy[nIdx + 1], copy[nIdx + 2]) > 18) {
-                              sumR += copy[nIdx];
-                              sumG += copy[nIdx + 1];
-                              sumB += copy[nIdx + 2];
-                              count++;
-                            }
-                          }
-                        }
-                      }
-                    }
-
-                    if (count > 0) {
-                      const fgR = sumR / count;
-                      const fgG = sumG / count;
-                      const fgB = sumB / count;
-                      const aNorm = a / 255;
-                      const curWallDist = hasUniformBg ? minWallDist(copy[idx], copy[idx + 1], copy[idx + 2]) : 999;
-                      const fgDiff = channelRmsDist(copy[idx], copy[idx + 1], copy[idx + 2], fgR, fgG, fgB);
-
-                      // Pull contaminated hair/edge pixels strongly toward real interior hair/cloth color
-                      const basePull =
-                        a < 252
-                          ? Math.pow(1 - aNorm, 0.44) * decontamStrength * 1.45
-                          : hasUniformBg && curWallDist < fgDiff + 8
-                          ? 0.78 * decontamStrength
-                          : 0;
-                      const spillBoost =
-                        a < 252 && hasUniformBg && curWallDist < fgDiff + 14
-                          ? 0.35 * decontamStrength
-                          : 0;
-                      const w = Math.min(1, basePull + spillBoost);
-                      if (w > 0) {
-                        px[idx] = Math.round(copy[idx] * (1 - w) + fgR * w);
-                        px[idx + 1] = Math.round(copy[idx + 1] * (1 - w) + fgG * w);
-                        px[idx + 2] = Math.round(copy[idx + 2] * (1 - w) + fgB * w);
-                      }
-
-                      if (hasUniformBg && a < 115 && curWallDist <= 22 && fgDiff > 24) {
-                        px[idx + 3] = Math.round(a * 0.42);
+                let nearTransparent = a < 252;
+                if (!nearTransparent) {
+                  outerCheck: for (let dy = -2; dy <= 2; dy++) {
+                    const ny = y + dy;
+                    if (ny < 0 || ny >= srcH) continue;
+                    for (let dx = -2; dx <= 2; dx++) {
+                      const nx = x + dx;
+                      if (nx < 0 || nx >= srcW) continue;
+                      if (copy[(ny * srcW + nx) * 4 + 3] <= 42) {
+                        nearTransparent = true;
+                        break outerCheck;
                       }
                     }
                   }
                 }
+
+                if (nearTransparent) {
+                  let sumFgR = 0;
+                  let sumFgG = 0;
+                  let sumFgB = 0;
+                  let fgCount = 0;
+                  let sumBgR = 0;
+                  let sumBgG = 0;
+                  let sumBgB = 0;
+                  let bgCount = 0;
+
+                  for (let dy = -4; dy <= 4; dy++) {
+                    const ny = y + dy;
+                    if (ny < 0 || ny >= srcH) continue;
+                    for (let dx = -4; dx <= 4; dx++) {
+                      const nx = x + dx;
+                      if (nx < 0 || nx >= srcW) continue;
+                      const nIdx = (ny * srcW + nx) * 4;
+                      const na = copy[nIdx + 3];
+                      if (na >= 248) {
+                        if (!hasUniformBg || minWallDist(copy[nIdx], copy[nIdx + 1], copy[nIdx + 2]) > 20) {
+                          sumFgR += copy[nIdx];
+                          sumFgG += copy[nIdx + 1];
+                          sumFgB += copy[nIdx + 2];
+                          fgCount++;
+                        }
+                      } else if (na <= 20 && prePhotoCopy) {
+                        sumBgR += prePhotoCopy[nIdx];
+                        sumBgG += prePhotoCopy[nIdx + 1];
+                        sumBgB += prePhotoCopy[nIdx + 2];
+                        bgCount++;
+                      }
+                    }
+                  }
+
+                  if (fgCount < 2) {
+                    for (let dy = -7; dy <= 7; dy += 2) {
+                      const ny = y + dy;
+                      if (ny < 0 || ny >= srcH) continue;
+                      for (let dx = -7; dx <= 7; dx += 2) {
+                        const nx = x + dx;
+                        if (nx < 0 || nx >= srcW) continue;
+                        const nIdx = (ny * srcW + nx) * 4;
+                        if (copy[nIdx + 3] >= 246) {
+                          if (!hasUniformBg || minWallDist(copy[nIdx], copy[nIdx + 1], copy[nIdx + 2]) > 18) {
+                            sumFgR += copy[nIdx];
+                            sumFgG += copy[nIdx + 1];
+                            sumFgB += copy[nIdx + 2];
+                            fgCount++;
+                          }
+                        }
+                      }
+                    }
+                  }
+
+                  if (fgCount > 0) {
+                    const fgR = sumFgR / fgCount;
+                    const fgG = sumFgG / fgCount;
+                    const fgB = sumFgB / fgCount;
+                    const aNorm = a / 255;
+
+                    const localBgDist =
+                      bgCount > 0
+                        ? channelRmsDist(
+                            copy[idx],
+                            copy[idx + 1],
+                            copy[idx + 2],
+                            sumBgR / bgCount,
+                            sumBgG / bgCount,
+                            sumBgB / bgCount
+                          )
+                        : hasUniformBg
+                        ? minWallDist(copy[idx], copy[idx + 1], copy[idx + 2])
+                        : 999;
+
+                    const fgDiff = channelRmsDist(copy[idx], copy[idx + 1], copy[idx + 2], fgR, fgG, fgB);
+
+                    const basePull =
+                      a < 252
+                        ? Math.pow(1 - aNorm, 0.42) * decontamStrength * 1.5
+                        : localBgDist < fgDiff + 8
+                        ? 0.82 * decontamStrength
+                        : 0;
+                    const spillBoost =
+                      a < 252 && localBgDist < fgDiff + 14 ? 0.38 * decontamStrength : 0;
+
+                    const w = Math.min(1, basePull + spillBoost);
+                    if (w > 0) {
+                      px[idx] = Math.round(copy[idx] * (1 - w) + fgR * w);
+                      px[idx + 1] = Math.round(copy[idx + 1] * (1 - w) + fgG * w);
+                      px[idx + 2] = Math.round(copy[idx + 2] * (1 - w) + fgB * w);
+                    }
+
+                    // Attenuate faint leftover sky/wall fringe pixels on outer contours
+                    if (a < 135 && localBgDist <= 24 && fgDiff > 20) {
+                      px[idx + 3] = Math.round(a * 0.35);
+                    }
+                  }
+                }
               }
-              retouchCtxRead.putImageData(imgData, 0, 0);
             }
+            retouchCtxRead.putImageData(imgData, 0, 0);
           }
         }
       } else {
@@ -1672,9 +1862,45 @@ export async function processImageFile(
     oCtx.drawImage(retouchCanvas, -srcW / 2, -srcH / 2, srcW, srcH);
     oCtx.restore();
 
-    // Step 3: Final Dimensions + Backdrop Layer + Crop/Pan/Zoom + Vignette + Border
-    const rawOutW = isQuarterTurn ? rawH : rawW;
-    const rawOutH = isQuarterTurn ? rawW : rawH;
+    // Step 2.5: Apply Interactive Crop Rect (normalized 0..1 on oriented stage)
+    const crop = opts.cropRect;
+    const hasCustomCrop =
+      Boolean(crop) &&
+      (crop!.x > 0.002 || crop!.y > 0.002 || crop!.w < 0.996 || crop!.h < 0.996);
+
+    const cropNormX = hasCustomCrop ? Math.max(0, Math.min(0.95, crop!.x)) : 0;
+    const cropNormY = hasCustomCrop ? Math.max(0, Math.min(0.95, crop!.y)) : 0;
+    const cropNormW = hasCustomCrop ? Math.max(0.05, Math.min(1 - cropNormX, crop!.w)) : 1;
+    const cropNormH = hasCustomCrop ? Math.max(0.05, Math.min(1 - cropNormY, crop!.h)) : 1;
+
+    const cropStageW = Math.max(1, Math.round(stageW * cropNormW));
+    const cropStageH = Math.max(1, Math.round(stageH * cropNormH));
+    let subjectStageCanvas = orientedCanvas;
+
+    if (hasCustomCrop) {
+      const cCanvas = document.createElement('canvas');
+      cCanvas.width = cropStageW;
+      cCanvas.height = cropStageH;
+      const cCtx = cCanvas.getContext('2d');
+      if (cCtx) {
+        cCtx.drawImage(
+          orientedCanvas,
+          cropNormX * stageW,
+          cropNormY * stageH,
+          cropStageW,
+          cropStageH,
+          0,
+          0,
+          cropStageW,
+          cropStageH
+        );
+        subjectStageCanvas = cCanvas;
+      }
+    }
+
+    // Step 3: Final Dimensions + Backdrop Layer + Pan/Zoom + Vignette + Border
+    const rawOutW = Math.max(1, Math.round((isQuarterTurn ? rawH : rawW) * cropNormW));
+    const rawOutH = Math.max(1, Math.round((isQuarterTurn ? rawW : rawH) * cropNormH));
     let outW = rawOutW;
     let outH = rawOutH;
     if (opts.targetWidth && opts.targetHeight) {
@@ -1716,7 +1942,31 @@ export async function processImageFile(
     // Paint Studio Backdrop inside inner frame (remains perfectly centered regardless of pan/zoom!)
     const wantsTransparent = backdropMode === 'transparent' && opts.format !== 'image/jpeg';
     if (!wantsTransparent) {
-      if (backdropMode === 'gradient' && opts.bgGradient) {
+      if (backdropMode === 'image' && opts.bgImageUrl) {
+        try {
+          const bgImg = await loadImageElement(opts.bgImageUrl);
+          const bgW = Math.max(1, bgImg.naturalWidth || bgImg.width);
+          const bgH = Math.max(1, bgImg.naturalHeight || bgImg.height);
+          const bgBlur = Math.max(0, Math.min(24, opts.bgImageBlur ?? 0));
+          const bgFit = opts.bgImageFit ?? 'cover';
+          const bgScale =
+            bgFit === 'contain'
+              ? Math.min(innerW / bgW, innerH / bgH)
+              : Math.max(innerW / bgW, innerH / bgH);
+          const bleed = bgBlur > 0 ? bgBlur * 2.2 : 0;
+          const dw = bgW * bgScale + bleed * 2;
+          const dh = bgH * bgScale + bleed * 2;
+          const bx = innerX + (innerW - dw) / 2;
+          const by = innerY + (innerH - dh) / 2;
+          ctx.save();
+          if (bgBlur > 0) ctx.filter = `blur(${bgBlur}px)`;
+          ctx.drawImage(bgImg, bx, by, dw, dh);
+          ctx.restore();
+        } catch {
+          ctx.fillStyle = opts.bgColor || '#ffffff';
+          ctx.fillRect(innerX, innerY, innerW, innerH);
+        }
+      } else if (backdropMode === 'gradient' && opts.bgGradient) {
         const cx = innerX + innerW * 0.5;
         const cy = innerY + innerH * 0.42;
         const rad = Math.max(innerW, innerH) * 0.72;
@@ -1739,21 +1989,21 @@ export async function processImageFile(
     const panY = Math.max(-100, Math.min(100, opts.panY ?? 0)) / 100;
 
     if (opts.targetWidth && opts.targetHeight && opts.fitMode === 'contain') {
-      const scale = Math.min(innerW / stageW, innerH / stageH) * zoom;
-      const drawW = stageW * scale;
-      const drawH = stageH * scale;
+      const scale = Math.min(innerW / cropStageW, innerH / cropStageH) * zoom;
+      const drawW = cropStageW * scale;
+      const drawH = cropStageH * scale;
       const dx = innerX + (innerW - drawW) / 2 + panX * innerW * 0.4;
       const dy = innerY + (innerH - drawH) / 2 + panY * innerH * 0.4;
-      ctx.drawImage(orientedCanvas, 0, 0, stageW, stageH, dx, dy, drawW, drawH);
+      ctx.drawImage(subjectStageCanvas, 0, 0, cropStageW, cropStageH, dx, dy, drawW, drawH);
     } else {
-      const scale = Math.max(innerW / stageW, innerH / stageH) * zoom;
-      const drawW = stageW * scale;
-      const drawH = stageH * scale;
+      const scale = Math.max(innerW / cropStageW, innerH / cropStageH) * zoom;
+      const drawW = cropStageW * scale;
+      const drawH = cropStageH * scale;
       const maxShiftX = Math.max(innerW * 0.3, (drawW - innerW) / 2);
       const maxShiftY = Math.max(innerH * 0.3, (drawH - innerH) / 2);
       const dx = innerX + (innerW - drawW) / 2 + panX * maxShiftX;
       const dy = innerY + (innerH - drawH) / 2 + panY * maxShiftY;
-      ctx.drawImage(orientedCanvas, 0, 0, stageW, stageH, dx, dy, drawW, drawH);
+      ctx.drawImage(subjectStageCanvas, 0, 0, cropStageW, cropStageH, dx, dy, drawW, drawH);
     }
 
     if ((opts.vignette ?? 0) > 0) {

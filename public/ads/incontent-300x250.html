@@ -7,6 +7,7 @@
     <title>KitFlow Sponsored 300x250 In-Content</title>
     <style>
       html, body {
+        position: relative;
         margin: 0;
         padding: 0;
         width: 100%;
@@ -19,6 +20,18 @@
         height: 250px;
         margin: 0 auto;
         overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        line-height: 0;
+        font-size: 0;
+      }
+      body > :not(.ad-box):not(script):not(style) {
+        position: fixed !important;
+        inset: 0 !important;
+        margin: auto !important;
+        max-width: 300px !important;
+        max-height: 250px !important;
       }
     </style>
   </head>

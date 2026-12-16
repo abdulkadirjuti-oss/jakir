@@ -537,7 +537,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
     <section
       id="workspace"
       aria-label={lang === 'bn' ? 'সক্রিয় ইউটিলিটি ওয়ার্কবেঞ্চ' : 'Active Utility Workbench'}
-      className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 xl:px-2 2xl:px-4"
+      className="mx-auto max-w-7xl px-2.5 py-6 sm:px-6 lg:px-8 xl:px-2 2xl:px-4"
     >
       {/* Unified Tool Header & Controls */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900">
@@ -726,7 +726,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
         >
-          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">{tModal.title}</h3>
               <button
@@ -747,7 +747,6 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
                 zone="pre_download_modal"
                 legacySlot={monetization.slots.pre_download_modal}
                 adUnits={adUnits}
-                compact
               />
             </div>
 

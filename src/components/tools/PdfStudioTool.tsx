@@ -13,13 +13,14 @@ import {
 } from 'lucide-react';
 import type { Language } from '../../types';
 import { formatBytes } from '../../utils/browserMedia';
+import { PdfEditorPanel } from './PdfEditorPanel';
 
 interface PdfStudioToolProps {
   lang: Language;
   onRequestDownload: (blob: Blob, filename: string, label: string) => void;
 }
 
-type PdfMode = 'img2pdf' | 'merge' | 'split' | 'organize' | 'rotate' | 'watermark';
+type PdfMode = 'img2pdf' | 'edit' | 'merge' | 'split' | 'organize' | 'rotate' | 'watermark';
 
 interface ReadyPdfOutput {
   url: string;
@@ -539,13 +540,13 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
           <div>
             <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
               {lang === 'bn'
-                ? 'প্রো PDF ডকুমেন্ট ও পেজ অর্গানাইজার স্টুডিও'
-                : 'Pro PDF Document & Page Organizer Studio'}
+                ? 'প্রো PDF ডকুমেন্ট ও এডিটর স্টুডিও'
+                : 'Pro PDF Document & Editor Studio'}
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
               {lang === 'bn'
-                ? 'থাম্বনেইল প্রিভিউসহ ছবি→PDF, সাইজ কমানো (Compress), একাধিক PDF মার্জ, পেজ ডিলিট/রিঅর্ডার, স্প্লিট, রোটেট ও কাস্টম ওয়াটারমার্ক।'
-                : 'Build compressed A4/Letter PDFs from images with live thumbnails, merge documents, delete or reorder pages, extract ranges, rotate, or apply tiled watermarks.'}
+                ? 'যেকোনো PDF এডিট করুন (লেখা বদলান, বাংলা/ইংরেজি টেক্সট, হোয়াইটআউট, হাইলাইট, সাইন ও ছবি), ছবি→PDF, মার্জ, পেজ সাজান, স্প্লিট ও ওয়াটারমার্ক।'
+                : 'Edit any PDF (modify text, add English/Bangla text, whiteout, highlight, draw/sign & insert images), convert images to PDF, merge, organize, extract, or watermark.'}
             </p>
           </div>
 
@@ -553,6 +554,7 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
             {(
               [
                 { id: 'img2pdf', label: lang === 'bn' ? 'ছবি → PDF' : 'Images → PDF' },
+                { id: 'edit', label: lang === 'bn' ? 'PDF এডিট' : 'Edit PDF' },
                 { id: 'merge', label: lang === 'bn' ? 'মার্জ' : 'Merge' },
                 { id: 'organize', label: lang === 'bn' ? 'পেজ সাজান' : 'Organize' },
                 { id: 'split', label: lang === 'bn' ? 'স্প্লিট' : 'Extract' },
@@ -576,6 +578,10 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
           </div>
         </div>
       </div>
+
+      {mode === 'edit' && (
+        <PdfEditorPanel lang={lang} onPdfExported={emitPdfReady} />
+      )}
 
       {mode === 'img2pdf' && (
         <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800 dark:bg-slate-950/60">
@@ -780,34 +786,36 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
         </div>
       )}
 
-      <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 px-6 py-8 text-center transition-colors hover:border-blue-600 hover:bg-blue-50/40 dark:border-slate-700 dark:bg-slate-950/60 dark:hover:border-blue-500">
-        <Upload className="h-7 w-7 text-blue-600 dark:text-blue-400" />
-        <p className="mt-2.5 text-sm font-semibold text-slate-900 dark:text-white">
-          {mode === 'img2pdf'
-            ? lang === 'bn'
-              ? 'JPG / PNG / WebP ছবি নির্বাচন করুন'
-              : 'Tap to add JPG, PNG, or WebP images'
-            : mode === 'merge'
+      {mode !== 'edit' && (
+        <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 px-6 py-8 text-center transition-colors hover:border-blue-600 hover:bg-blue-50/40 dark:border-slate-700 dark:bg-slate-950/60 dark:hover:border-blue-500">
+          <Upload className="h-7 w-7 text-blue-600 dark:text-blue-400" />
+          <p className="mt-2.5 text-sm font-semibold text-slate-900 dark:text-white">
+            {mode === 'img2pdf'
               ? lang === 'bn'
-                ? 'একসাথে ২টি বা তার বেশি PDF ফাইল সিলেক্ট করুন'
-                : 'Tap to add 2 or more PDF files to combine'
-              : lang === 'bn'
-                ? 'একটি PDF ফাইল সিলেক্ট করুন'
-                : 'Tap to select a PDF file'}
-        </p>
-        <input
-          type="file"
-          accept={mode === 'img2pdf' ? 'image/*' : 'application/pdf,.pdf'}
-          multiple={mode === 'img2pdf' || mode === 'merge'}
-          onChange={(e) => {
-            handleFilesAdded(e.target.files);
-            e.target.value = '';
-          }}
-          className="hidden"
-        />
-      </label>
+                ? 'JPG / PNG / WebP ছবি নির্বাচন করুন'
+                : 'Tap to add JPG, PNG, or WebP images'
+              : mode === 'merge'
+                ? lang === 'bn'
+                  ? 'একসাথে ২টি বা তার বেশি PDF ফাইল সিলেক্ট করুন'
+                  : 'Tap to add 2 or more PDF files to combine'
+                : lang === 'bn'
+                  ? 'একটি PDF ফাইল সিলেক্ট করুন'
+                  : 'Tap to select a PDF file'}
+          </p>
+          <input
+            type="file"
+            accept={mode === 'img2pdf' ? 'image/*' : 'application/pdf,.pdf'}
+            multiple={mode === 'img2pdf' || mode === 'merge'}
+            onChange={(e) => {
+              handleFilesAdded(e.target.files);
+              e.target.value = '';
+            }}
+            className="hidden"
+          />
+        </label>
+      )}
 
-      {error && (
+      {mode !== 'edit' && error && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
           {error}
         </div>
@@ -893,7 +901,7 @@ export const PdfStudioTool: React.FC<PdfStudioToolProps> = ({ lang, onRequestDow
       )}
 
       {/* File List for PDF operations */}
-      {mode !== 'img2pdf' && files.length > 0 && (
+      {mode !== 'img2pdf' && mode !== 'edit' && files.length > 0 && (
         <div className="space-y-4 border-t border-slate-200 pt-4 dark:border-slate-800">
           <div className="space-y-2">
             {files.map((f, idx) => (

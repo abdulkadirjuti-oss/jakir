@@ -41,7 +41,7 @@ export const RIGHT_SIDEBAR_AD_CODE = `<script>
 <script data-cfasync="false" src="https://bicea.org/22/26bee2e3f705270ec250bfa510cb6add"></script>`;
 
 export const AD_SANDBOX_ATTRS =
-  'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin';
+  'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-forms';
 
 interface SideAdColumnProps {
   side: 'left' | 'right';
@@ -127,9 +127,9 @@ interface ScaledBannerFrameProps {
 
 /**
  * Renders a fixed-dimension banner iframe without clipping or horizontal overflow.
- * If the parent container is narrower than `width` (e.g. a 320px ad inside a 320px-wide
- * mobile viewport with outer padding), scales the wrapper proportionally from top center
- * while keeping the iframe itself at exact native pixel dimensions.
+ * When the parent container fits `width` natively, renders the iframe directly
+ * without CSS transforms. Only on ultra-narrow viewports (e.g. 320px phones)
+ * does it scale down proportionally so the banner never clips or overflows.
  */
 export const ScaledBannerFrame: React.FC<ScaledBannerFrameProps> = ({
   src,
@@ -165,24 +165,33 @@ export const ScaledBannerFrame: React.FC<ScaledBannerFrameProps> = ({
     return () => window.removeEventListener('resize', measure);
   }, [width]);
 
-  const scaledHeight = Math.ceil(height * scale);
+  const needsScale = scale < 0.999;
+  const scaledWidth = needsScale ? Math.floor(width * scale) : width;
+  const scaledHeight = needsScale ? Math.ceil(height * scale) : height;
 
   return (
     <div ref={hostRef} className="flex w-full justify-center overflow-hidden">
       <div
         style={{
-          width: `${Math.round(width * scale)}px`,
+          width: `${scaledWidth}px`,
           height: `${scaledHeight}px`,
         }}
         className="relative overflow-hidden rounded-md bg-slate-50/60 dark:bg-slate-950/40"
       >
         <div
-          style={{
-            width: `${width}px`,
-            height: `${height}px`,
-            transform: scale < 1 ? `scale(${scale})` : undefined,
-            transformOrigin: 'top left',
-          }}
+          style={
+            needsScale
+              ? {
+                  width: `${width}px`,
+                  height: `${height}px`,
+                  transform: `scale(${scale})`,
+                  transformOrigin: 'top left',
+                }
+              : {
+                  width: `${width}px`,
+                  height: `${height}px`,
+                }
+          }
         >
           <iframe
             key={src}
@@ -217,7 +226,7 @@ export const TopLeaderboardAd: React.FC<{ lang: Language }> = ({ lang }) => {
           SPONSORED
         </span>
       </div>
-      <div className="w-full overflow-hidden px-1 py-1.5 sm:px-2">
+      <div className="w-full overflow-hidden px-0.5 py-1.5 sm:px-2">
         <ScaledBannerFrame
           src={adSrc}
           title={ariaLabel}
@@ -243,7 +252,7 @@ export const MobileInContentAd: React.FC<{ lang: Language }> = ({ lang }) => {
           SPONSORED
         </span>
       </div>
-      <div className="w-full overflow-hidden px-1.5 py-2">
+      <div className="w-full overflow-hidden px-0.5 py-2 sm:px-2">
         <ScaledBannerFrame
           src="/ads/incontent-300x250.html"
           title={ariaLabel}
