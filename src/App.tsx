@@ -379,7 +379,7 @@ export default function App() {
           onSelectTool={openTool}
         />
 
-        {/* Unified Utility Workbench */}
+        <section aria-label="Sponsored" className="mx-auto max-w-7xl px-4 pt-2 sm:px-6"><div className="smartlink-card flex flex-col items-center justify-between gap-3 px-4 py-3"><span className="mr-2 rounded-full bg-amber-200 px-2 py-0.5 font-bold">Sponsored</span><span>See the sponsored offer - it helps keep KitFlow free.</span><a href="https://asiafilm.org/4/296b8abc121d3150c38de41e5bea7b25" target="_blank" rel="sponsored noopener" className="inline-flex min-h-11 shrink-0 items-center justify-center"><span className="rounded-xl bg-amber-500 px-5 py-2.5"><span className="text-sm font-bold text-white">View Sponsored Offer</span></span></a></div></section> {/* Unified Utility Workbench */}
         <UtilityWorkspace
           lang={lang}
           onLangChange={setLang}
