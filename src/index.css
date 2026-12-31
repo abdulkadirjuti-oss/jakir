@@ -23,7 +23,7 @@
   }
 }
 
-@keyframes kitFadeUp {
+.smartlink-card{animation:smartlink-in .45s ease-out both}@keyframes smartlink-in{from{opacity:0;transform:translateY(8px)}}@media (prefers-reduced-motion:reduce){.smartlink-card{animation:none}}img,video,iframe{max-width:100%}@media (max-width:640px){.smartlink-card a{width:100%}} @keyframes kitFadeUp {
   from {
     opacity: 0;
     transform: translateY(10px);
