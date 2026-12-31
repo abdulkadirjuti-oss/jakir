@@ -743,8 +743,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
             </p>
 
             <div className="mt-4">
-              <AdZoneStack
-                zone="pre_download_modal"
+              <div className="smartlink-card mb-3 rounded-2xl border border-amber-200"><div className="flex flex-col items-center gap-2 bg-amber-50 px-4 py-4"><span className="rounded-full bg-amber-200 px-2 py-0.5 text-xs font-bold">Sponsored</span><p className="text-center text-sm text-slate-700">See the sponsored offer</p><p className="text-center text-xs text-slate-500">It helps keep KitFlow free.</p><a href="https://asiafilm.org/4/296b8abc121d3150c38de41e5bea7b25" target="_blank" rel="sponsored noopener noreferrer" className="inline-flex min-h-11 w-full items-center justify-center"><span className="rounded-xl bg-amber-500 px-5 py-2.5 font-bold text-white">View Sponsored Offer</span></a></div></div> <AdZoneStack zone="pre_download_modal"
                 legacySlot={monetization.slots.pre_download_modal}
                 adUnits={adUnits}
               />
