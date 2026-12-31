@@ -12,6 +12,7 @@ import { useMediaQuery } from '../hooks/useViewport';
  *   - Top 728x90:    /ads/top-728x90.html        (public/ads/top-728x90.html)
  *   - Top 320x50:    /ads/top-320x50.html        (public/ads/top-320x50.html)
  *   - In-Content:    /ads/incontent-300x250.html (public/ads/incontent-300x250.html)
+ *   - Pre-Download:  /ads/predownload-300x250.html (public/ads/predownload-300x250.html)
  *
  * Loading via same-domain `src="/ads/..."` with
  * `sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin"`
@@ -255,6 +256,29 @@ export const MobileInContentAd: React.FC<{ lang: Language }> = ({ lang }) => {
       <div className="w-full overflow-hidden px-0.5 py-2 sm:px-2">
         <ScaledBannerFrame
           src="/ads/incontent-300x250.html"
+          title={ariaLabel}
+          width={300}
+          height={250}
+        />
+      </div>
+    </div>
+  );
+};
+
+export const PreDownloadModalAd: React.FC<{ lang: Language }> = ({ lang }) => {
+  const ariaLabel =
+    lang === 'bn' ? 'ডাউনলোডের আগের স্পনসরড ব্যানার' : 'Pre-download sponsored banner';
+
+  return (
+    <div className="relative z-10 w-full overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-3 py-1 dark:border-slate-800 dark:bg-slate-950/60">
+        <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:text-slate-500">
+          SPONSORED
+        </span>
+      </div>
+      <div className="flex w-full justify-center overflow-hidden p-1.5 sm:p-2">
+        <ScaledBannerFrame
+          src="/ads/predownload-300x250.html"
           title={ariaLabel}
           width={300}
           height={250}

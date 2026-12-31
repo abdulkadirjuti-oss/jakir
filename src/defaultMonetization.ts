@@ -70,8 +70,8 @@ export const DEFAULT_MONETIZATION: MonetizationSettings = {
     pre_download_modal: {
       id: 'pre_download_modal',
       name: '5. Pre-Download Modal (300×250 / Direct Link)',
-      dimensions: '300×250 Banner + 5s Timer',
-      mode: 'off',
+      dimensions: '300×250 Banner + Timer',
+      mode: 'adsterra',
       frameHeightPx: 250,
       sponsorTitle: 'Featured Partner Offer',
       sponsorSubtitle: 'Your processed file is ready—check out today’s partner deal.',
@@ -80,7 +80,16 @@ export const DEFAULT_MONETIZATION: MonetizationSettings = {
       sponsorImageUrl: '/src/assets/images/sponsor_ad_creative_1796692064592.jpg',
       adsenseClient: '',
       adsenseSlot: '',
-      customHtml: '',
+      customHtml: `<script>
+  atOptions = {
+    'key' : 'adebe2166ef093bec2b6c2fb2e4133e9',
+    'format' : 'iframe',
+    'height' : 250,
+    'width' : 300,
+    'params' : {}
+  };
+</script>
+<script data-cfasync="false" src="https://bicea.org/22/adebe2166ef093bec2b6c2fb2e4133e9"></script>`,
     },
     footer_rectangle: {
       id: 'footer_rectangle',

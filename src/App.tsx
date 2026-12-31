@@ -1,7 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
-import { Cake, Crown, FileText, Folder, Home, KeyRound, Image as ImageIcon, LayoutGrid, Menu, QrCode, Search, Type, User, Video, X, Youtube } from 'lucide-react';
+import {
+  ChevronRight,
+  ExternalLink,
+  Home,
+  Image as ImageIcon,
+  LayoutGrid,
+  Menu,
+  Moon,
+  Search,
+  Sparkles,
+  Sun,
+  X,
+} from 'lucide-react';
 import { COPY } from './i18n';
 import type { AdUnit, Language, MonetizationSettings } from './types';
 import {
@@ -13,7 +25,6 @@ import {
   db,
   testFirestoreConnection,
 } from './firebase';
-import { HeroSection } from './components/HeroSection';
 import {
   TOOL_CATALOG,
   UtilityWorkspace,
@@ -21,7 +32,11 @@ import {
 } from './components/UtilityWorkspace';
 import { SeoDirectorySection } from './components/SeoDirectorySection';
 import { AdZoneStack } from './components/AdSlotRenderer';
-import { SideAdColumn, TopLeaderboardAd } from './components/SideAdColumns';
+import {
+  ScaledBannerFrame,
+  SideAdColumn,
+  TopLeaderboardAd,
+} from './components/SideAdColumns';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import { GlobalAdScripts } from './components/GlobalAdScripts';
 import { LegalModal, type LegalDocType } from './components/LegalModal';
@@ -42,6 +57,31 @@ const FOOTER_MEDIA_DOCS: ActiveToolId[] = ['image', 'video', 'yt-thumb', 'pdf'];
 const FOOTER_BIZ_CALC: ActiveToolId[] = ['invoice', 'qr', 'age-calculator', 'calculators'];
 const FOOTER_TEXT_SEC: ActiveToolId[] = ['text', 'password'];
 
+type HomeFilterId = 'all' | 'pdf' | 'image' | 'qr' | 'convert';
+
+const HOME_FILTER_CHIPS: Array<{
+  id: HomeFilterId;
+  labelEn: string;
+  labelBn: string;
+  matchIds?: ActiveToolId[];
+}> = [
+  { id: 'all', labelEn: 'All', labelBn: 'সব' },
+  { id: 'pdf', labelEn: 'PDF', labelBn: 'PDF', matchIds: ['pdf', 'invoice'] },
+  { id: 'image', labelEn: 'Image', labelBn: 'ছবি', matchIds: ['image', 'video', 'yt-thumb'] },
+  { id: 'qr', labelEn: 'QR', labelBn: 'QR', matchIds: ['qr'] },
+  { id: 'convert', labelEn: 'Convert', labelBn: 'রূপান্তর', matchIds: ['pdf', 'invoice', 'video'] },
+];
+
+const HOME_TOP_TOOL_IDS: ActiveToolId[] = ['image', 'pdf', 'qr', 'invoice'];
+const HOME_BOTTOM_TOOL_IDS: ActiveToolId[] = [
+  'video',
+  'yt-thumb',
+  'age-calculator',
+  'calculators',
+  'text',
+  'password',
+];
+
 function readToolFromUrl(): ActiveToolId {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -58,8 +98,41 @@ function readToolFromUrl(): ActiveToolId {
 const LANG_STORAGE_KEY = 'kitflow_lang_v1';
 const THEME_STORAGE_KEY = 'kitflow_theme_v1';
 
-function useSmartlinkPopunder() { useEffect(() => {const KEY = 'kitflow_smartlink_once_v1';try { if (sessionStorage.getItem(KEY)) return; } catch { return; }const onClick = (e: MouseEvent) => {const t = e.target as HTMLElement;if (t.closest('a,input,textarea,select')) return;if (t.closest('[role="dialog"]')) return;const btn = t.closest('button');if (btn && /download|save/i.test(btn.textContent || '')) return;try { sessionStorage.setItem(KEY, '1'); } catch {}document.removeEventListener('click', onClick, true);window.open('https://asiafilm.org/4/296b8abc121d3150c38de41e5bea7b25','_blank', 'noopener,noreferrer'); };document.addEventListener('click', onClick, true);return () => document.removeEventListener('click', onClick, true);}, []); } export default function App() {
-  useSmartlinkPopunder(); const [lang, setLang] = useState<Language>(() => {
+function useSmartlinkPopunder() {
+  useEffect(() => {
+    const KEY = 'kitflow_smartlink_once_v1';
+    try {
+      if (sessionStorage.getItem(KEY)) return;
+    } catch {
+      return;
+    }
+    const onClick = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('a,input,textarea,select')) return;
+      if (t.closest('[role="dialog"]')) return;
+      const btn = t.closest('button');
+      if (btn && /download|save/i.test(btn.textContent || '')) return;
+      try {
+        sessionStorage.setItem(KEY, '1');
+      } catch {
+        // ignore
+      }
+      document.removeEventListener('click', onClick, true);
+      window.open(
+        'https://asiafilm.org/4/296b8abc121d3150c38de41e5bea7b25',
+        '_blank',
+        'noopener,noreferrer'
+      );
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, []);
+}
+
+export default function App() {
+  useSmartlinkPopunder();
+
+  const [lang, setLang] = useState<Language>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       const urlLang = params.get('lang');
@@ -91,6 +164,9 @@ function useSmartlinkPopunder() { useEffect(() => {const KEY = 'kitflow_smartlin
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState('');
+  const [homeFilter, setHomeFilter] = useState<HomeFilterId>('all');
+  const [homeSearch, setHomeSearch] = useState('');
+  const [activeMobileTab, setActiveMobileTab] = useState<'home' | 'tools' | 'search' | 'photo' | 'menu'>('home');
 
   const logoClickCountRef = useRef(0);
   const logoResetTimerRef = useRef<number | null>(null);
@@ -253,10 +329,86 @@ function useSmartlinkPopunder() { useEffect(() => {const KEY = 'kitflow_smartlin
     return map;
   }, []);
 
+  const isHomeFiltered = homeFilter !== 'all' || homeSearch.trim().length > 0;
+
+  const filteredHomeTools = useMemo(() => {
+    const chip = HOME_FILTER_CHIPS.find((c) => c.id === homeFilter);
+    const allowedSet = chip?.matchIds ? new Set(chip.matchIds) : null;
+    const q = homeSearch.trim().toLowerCase();
+    return TOOL_CATALOG.filter((tool) => {
+      if (allowedSet && !allowedSet.has(tool.id)) return false;
+      if (!q) return true;
+      return (
+        tool.titleEn.toLowerCase().includes(q) ||
+        tool.titleBn.toLowerCase().includes(q) ||
+        tool.shortLabelEn.toLowerCase().includes(q) ||
+        tool.shortLabelBn.toLowerCase().includes(q) ||
+        tool.subtitleEn.toLowerCase().includes(q) ||
+        tool.subtitleBn.toLowerCase().includes(q) ||
+        tool.categoryEn.toLowerCase().includes(q) ||
+        tool.categoryBn.toLowerCase().includes(q) ||
+        tool.keywords.toLowerCase().includes(q)
+      );
+    });
+  }, [homeFilter, homeSearch]);
+
+  const homeTopTools = useMemo(
+    () =>
+      HOME_TOP_TOOL_IDS.map((id) => toolById.get(id)).filter(
+        (tool): tool is (typeof TOOL_CATALOG)[number] => Boolean(tool)
+      ),
+    [toolById]
+  );
+
+  const homeBottomTools = useMemo(
+    () =>
+      HOME_BOTTOM_TOOL_IDS.map((id) => toolById.get(id)).filter(
+        (tool): tool is (typeof TOOL_CATALOG)[number] => Boolean(tool)
+      ),
+    [toolById]
+  );
+
+  const renderHomeToolCard = (tool: (typeof TOOL_CATALOG)[number]) => {
+    const active = activeTool === tool.id;
+    return (
+      <button
+        key={tool.id}
+        type="button"
+        onClick={() => openTool(tool.id)}
+        className={`group flex h-full min-h-[126px] flex-col rounded-2xl border p-3.5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] sm:min-h-[138px] sm:p-4 ${
+          active
+            ? 'border-blue-400 bg-blue-50/70 shadow-xs dark:border-blue-600/80 dark:bg-blue-950/35'
+            : 'border-slate-200/90 bg-white hover:border-blue-200 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <span
+            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 ${tool.iconBoxClass}`}
+          >
+            {tool.icon}
+          </span>
+          <ChevronRight
+            className={`mt-1 h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 ${
+              active
+                ? 'text-blue-600 dark:text-blue-400'
+                : 'text-slate-300 group-hover:text-blue-500 dark:text-slate-600 dark:group-hover:text-blue-400'
+            }`}
+          />
+        </div>
+        <span className="mt-3 block text-sm font-bold leading-snug text-slate-900 dark:text-white">
+          {lang === 'bn' ? tool.shortLabelBn : tool.shortLabelEn}
+        </span>
+        <span className="mt-1 line-clamp-2 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+          {lang === 'bn' ? tool.subtitleBn : tool.subtitleEn}
+        </span>
+      </button>
+    );
+  };
+
   const t = COPY[lang];
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-clip bg-slate-50 pb-14 text-slate-900 md:pb-0 dark:bg-[#080C14] dark:text-slate-100">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-slate-50 pb-20 text-slate-900 md:pb-0 dark:bg-[#080C14] dark:text-slate-100">
       {/* Clean 3-Zone Sticky Top Navigation Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur-md dark:border-slate-800/90 dark:bg-[#0B111E]/95">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
@@ -365,20 +517,295 @@ function useSmartlinkPopunder() { useEffect(() => {const KEY = 'kitflow_smartlin
 
         <main id="top" className="min-w-0 max-w-7xl flex-1">
           {/* Top Leaderboard Banner (same-domain static /ads/top-728x90.html & /ads/top-320x50.html) */}
-          <div className="mx-auto max-w-7xl px-0.5 pt-2 pb-1 sm:px-6 lg:px-8 xl:px-2 2xl:px-4">
+          <div className="mx-auto max-w-7xl px-2.5 pt-2.5 pb-1 sm:px-6 lg:px-8 xl:px-2 2xl:px-4">
             <TopLeaderboardAd lang={lang} />
           </div>
 
-        {/* High-Clarity Hero & Interactive Quick Tool Picker */}
-        <section className="kf-home"><div className="kf-topbar"><span className="kf-logo">K</span><div><strong>KitFlow Studio</strong><small>All tools in one place</small></div><button className="kf-bell" aria-label="Search tools" onClick={()=>setCommandOpen(true)}><Search /></button></div><h1>Free browser tools for photos, PDFs, QR & daily math.</h1><label className="kf-search"><Search /><input placeholder="Search tools..." onChange={(e)=>{const q=e.target.value.toLowerCase();document.querySelectorAll('.kf-card').forEach((c)=>{const el=c as HTMLElement;el.style.display=el.textContent?.toLowerCase().includes(q)?'':'none';});}} /></label><div className="kf-chips"><button className="kf-chip" onClick={()=>{const ks='photo,pdf,qr,invoice,video,yt,age,emi,word,password'.split(',');document.querySelectorAll('.kf-card').forEach((c)=>{const el=c as HTMLElement;el.style.display=ks.some(k=>el.textContent?.toLowerCase().includes(k))?'':'none';});}}>All</button><button className="kf-chip" onClick={()=>{const ks='pdf,invoice'.split(',');document.querySelectorAll('.kf-card').forEach((c)=>{const el=c as HTMLElement;el.style.display=ks.some(k=>el.textContent?.toLowerCase().includes(k))?'':'none';});}}>PDF</button><button className="kf-chip" onClick={()=>{const ks='photo,video,yt'.split(',');document.querySelectorAll('.kf-card').forEach((c)=>{const el=c as HTMLElement;el.style.display=ks.some(k=>el.textContent?.toLowerCase().includes(k))?'':'none';});}}>Image</button><button className="kf-chip" onClick={()=>{const ks='qr'.split(',');document.querySelectorAll('.kf-card').forEach((c)=>{const el=c as HTMLElement;el.style.display=ks.some(k=>el.textContent?.toLowerCase().includes(k))?'':'none';});}}>QR</button><button className="kf-chip" onClick={()=>{const ks='pdf,invoice,video'.split(',');document.querySelectorAll('.kf-card').forEach((c)=>{const el=c as HTMLElement;el.style.display=ks.some(k=>el.textContent?.toLowerCase().includes(k))?'':'none';});}}>Convert</button></div><div className="kf-adcard"><span>SPONSORED</span><iframe title="Sponsored" src="/ads/top-320x50.html" width={320} height={50} /></div><div className="kf-row"><h2>All Tools</h2><button className="kf-chip" onClick={()=>setMobileDrawerOpen(true)}>See All ›</button></div><div className="kf-grid"><button className="kf-card" onClick={()=>openTool('image')}><i><ImageIcon /></i><b>Photo & Passport</b><small>Image tools</small></button><button className="kf-card" onClick={()=>openTool('pdf')}><i><FileText /></i><b>PDF Studio</b><small>Merge & split</small></button><button className="kf-card" onClick={()=>openTool('qr')}><i><QrCode /></i><b>QR Studio</b><small>Create QR codes</small></button><button className="kf-card" onClick={()=>openTool('invoice')}><i><Folder /></i><b>Invoice & Memo</b><small>A4 bills</small></button></div><div className="kf-adcard"><span>SPONSORED</span><iframe title="Sponsored" src="/ads/incontent-300x250.html" width={300} height={250} /></div><div className="kf-grid"><button className="kf-card" onClick={()=>openTool('video')}><i><Video /></i><b>Video & Audio</b><small>Frames & WAV</small></button><button className="kf-card" onClick={()=>openTool('yt-thumb')}><i><Youtube /></i><b>YT Thumbnails</b><small>HD download</small></button><button className="kf-card" onClick={()=>openTool('age-calculator')}><i><Cake /></i><b>Age Calculator</b><small>Exact age</small></button><button className="kf-card" onClick={()=>openTool('calculators')}><i><LayoutGrid /></i><b>EMI & BMI</b><small>Finance suite</small></button><button className="kf-card" onClick={()=>openTool('text')}><i><Type /></i><b>Word & Text</b><small>Text studio</small></button><button className="kf-card" onClick={()=>openTool('password')}><i><KeyRound /></i><b>Password & Keys</b><small>Secure generator</small></button></div><div className="kf-premium"><strong>All 10 tools, free</strong><span>Photo, PDF, QR and more in your browser</span></div><nav className="kf-bottomnav"><button className="kf-nav-active" onClick={()=>window.scrollTo({top:0,behavior:'smooth'})}><Home /><span>Home</span></button><button onClick={()=>setMobileDrawerOpen(true)}><LayoutGrid /><span>Tools</span></button><button onClick={()=>setCommandOpen(true)}><Search /><span>Search</span></button><button onClick={()=>openTool('image')}><ImageIcon /><span>Photo</span></button><button onClick={()=>setMobileDrawerOpen(true)}><Menu /><span>Menu</span></button></nav></section> <HeroSection lang={lang}
-          onLangChange={setLang}
-          isDark={isDark}
-          onToggleDark={() => setIsDark((d) => !d)}
-          activeTool={activeTool}
-          onSelectTool={openTool}
-        />
+          {/* Clean Homepage Hero, Search, Filter Chips & Equal Tool Card Grid */}
+          <section
+            id="home-tools"
+            aria-label={lang === 'bn' ? 'কিটফ্লো টুলস ওভারভিউ' : 'KitFlow Overview & Tool Picker'}
+            className="mx-auto max-w-7xl px-2.5 pt-4 pb-2 sm:px-6 lg:px-8 xl:px-2 2xl:px-4"
+          >
+            {/* Hero Intro & Compact Mobile/Desktop Controls */}
+            <div className="kf-reveal rounded-2xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+                <div className="max-w-2xl">
+                  <p className="text-xs font-semibold tracking-wider text-blue-700 uppercase dark:text-blue-400">
+                    {lang === 'bn' ? '১০টি ফ্রি ব্রাউজার টুল' : '10 Free Browser Utilities'}
+                  </p>
+                  <h1 className="mt-1.5 text-balance text-2xl font-extrabold leading-tight tracking-tight text-slate-900 sm:text-3xl lg:text-4xl dark:text-white">
+                    {lang === 'bn'
+                      ? 'ছবি, PDF, QR ও দৈনন্দিন হিসাবের ফ্রি ব্রাউজার টুল।'
+                      : 'Free browser tools for photos, PDFs, QR & daily math.'}
+                  </h1>
+                  <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                    {lang === 'bn'
+                      ? 'সব কাজ সরাসরি আপনার ডিভাইসেই সম্পন্ন হয়—দ্রুত, নিরাপদ ও কোনো সাইনআপ ছাড়াই।'
+                      : 'Fast, private utilities that run right in your browser with no signup required.'}
+                  </p>
+                </div>
 
-        <section aria-label="Sponsored" className="mx-auto max-w-7xl px-4 pt-2 sm:px-6"><div className="smartlink-card flex flex-col items-center justify-between gap-3 px-4 py-3"><span className="mr-2 rounded-full bg-amber-200 px-2 py-0.5 font-bold">Sponsored</span><span>Sponsored: first click may open an offer once per session.</span><a href="https://asiafilm.org/4/296b8abc121d3150c38de41e5bea7b25" target="_blank" rel="sponsored noopener" className="inline-flex min-h-11 shrink-0 items-center justify-center"><span className="rounded-xl bg-amber-500 px-5 py-2.5"><span className="text-sm font-bold text-white">View Sponsored Offer</span></span></a></div></section> {/* Unified Utility Workbench */}
+                {/* Quick Language & Theme Toggle */}
+                <div className="flex shrink-0 items-center gap-2">
+                  <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-950">
+                    <button
+                      type="button"
+                      onClick={() => setLang('en')}
+                      className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        lang === 'en'
+                          ? 'bg-blue-600 text-white shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                      }`}
+                    >
+                      EN
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLang('bn')}
+                      className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        lang === 'bn'
+                          ? 'bg-blue-600 text-white shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                      }`}
+                    >
+                      বাংলা
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsDark((d) => !d)}
+                    aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+                    className="inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-amber-300 dark:hover:bg-slate-800"
+                  >
+                    {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {/* Search Bar & Single-Row Mobile Filter Chips */}
+              <div className="mt-5 flex flex-col gap-3 lg:flex-row lg:items-center">
+                <label className="relative flex min-h-[44px] flex-1 items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 transition-colors focus-within:border-blue-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-500/15 dark:border-slate-800 dark:bg-slate-950 dark:focus-within:border-blue-500 dark:focus-within:bg-slate-950">
+                  <Search className="mr-2.5 h-4 w-4 shrink-0 text-slate-400" />
+                  <input
+                    type="search"
+                    value={homeSearch}
+                    onChange={(e) => setHomeSearch(e.target.value)}
+                    placeholder={
+                      lang === 'bn' ? 'টুল খুঁজুন (যেমন: PDF, পাসপোর্ট, QR)...' : 'Search tools (PDF, Photo, QR, EMI)...'
+                    }
+                    aria-label={lang === 'bn' ? 'টুল খুঁজুন' : 'Search tools'}
+                    className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-white"
+                  />
+                  {homeSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setHomeSearch('')}
+                      aria-label={lang === 'bn' ? 'সার্চ মুছুন' : 'Clear search'}
+                      className="ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </label>
+
+                <div
+                  role="group"
+                  aria-label={lang === 'bn' ? 'টুল ক্যাটাগরি ফিল্টার' : 'Filter tools by category'}
+                  className="grid grid-cols-5 gap-1.5 sm:flex sm:shrink-0 sm:items-center sm:gap-2"
+                >
+                  {HOME_FILTER_CHIPS.map((chip) => {
+                    const active = homeFilter === chip.id;
+                    return (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        onClick={() => setHomeFilter(chip.id)}
+                        aria-pressed={active}
+                        className={`inline-flex min-h-[40px] min-w-0 items-center justify-center whitespace-nowrap rounded-xl border px-1.5 text-[11px] font-semibold transition-all sm:px-3.5 sm:text-xs ${
+                          active
+                            ? 'border-blue-600 bg-blue-600 text-white shadow-xs dark:border-blue-500 dark:bg-blue-600'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:text-blue-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:border-slate-700 dark:hover:text-white'
+                        }`}
+                      >
+                        {lang === 'bn' ? chip.labelBn : chip.labelEn}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Section Header */}
+            <div className="kf-reveal-delay-1 mt-5 mb-3 flex items-center justify-between gap-3 px-0.5">
+              <div className="flex items-baseline gap-2">
+                <h2 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl dark:text-white">
+                  {isHomeFiltered
+                    ? lang === 'bn'
+                      ? 'খুঁজে পাওয়া টুলস'
+                      : 'Matching Tools'
+                    : lang === 'bn'
+                      ? 'সব টুলস'
+                      : 'All Tools'}
+                </h2>
+                <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                  ({filteredHomeTools.length})
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (isHomeFiltered) {
+                    setHomeFilter('all');
+                    setHomeSearch('');
+                  } else {
+                    setMobileDrawerOpen(true);
+                    scrollToSection('all-tools');
+                  }
+                }}
+                className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/50"
+              >
+                <span>
+                  {isHomeFiltered
+                    ? lang === 'bn'
+                      ? 'রিসেট করুন'
+                      : 'Reset filter'
+                    : lang === 'bn'
+                      ? 'তালিকা দেখুন'
+                      : 'See all'}
+                </span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {/* Equal-Height Tool Card Grid + Tidy Labelled 300x250 Ad */}
+            {isHomeFiltered ? (
+              <div className="kf-reveal-delay-2 space-y-4">
+                {filteredHomeTools.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center dark:border-slate-700 dark:bg-slate-900">
+                    <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                      {lang === 'bn' ? 'কোনো মিল পাওয়া যায়নি' : 'No matching tools found'}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      {lang === 'bn'
+                        ? 'অন্য কোনো নাম লিখে চেষ্টা করুন অথবা ফিল্টার রিসেট করুন।'
+                        : 'Try another keyword or clear your active filter.'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHomeFilter('all');
+                        setHomeSearch('');
+                      }}
+                      className="mt-3 inline-flex min-h-[38px] items-center rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-700"
+                    >
+                      {lang === 'bn' ? 'সব টুল দেখান' : 'Show all 10 tools'}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-3.5 lg:grid-cols-4">
+                    {filteredHomeTools.map(renderHomeToolCard)}
+                  </div>
+                )}
+
+                <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-900">
+                  <div className="border-b border-slate-100 bg-slate-50/75 px-3 py-1 text-center text-[10px] font-semibold tracking-wider text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
+                    SPONSORED
+                  </div>
+                  <div className="flex justify-center p-2.5 sm:p-3">
+                    <ScaledBannerFrame
+                      src="/ads/incontent-300x250.html"
+                      title="Sponsored"
+                      width={300}
+                      height={250}
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="kf-reveal-delay-2 space-y-4">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-3.5">
+                  {homeTopTools.map(renderHomeToolCard)}
+                </div>
+
+                {/* Tidy Labelled Mid-Grid 300x250 Ad Slot */}
+                <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-900">
+                  <div className="border-b border-slate-100 bg-slate-50/75 px-3 py-1 text-center text-[10px] font-semibold tracking-wider text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
+                    SPONSORED
+                  </div>
+                  <div className="flex justify-center p-2.5 sm:p-3">
+                    <ScaledBannerFrame
+                      src="/ads/incontent-300x250.html"
+                      title="Sponsored"
+                      width={300}
+                      height={250}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-3.5">
+                  {homeBottomTools.map(renderHomeToolCard)}
+                </div>
+              </div>
+            )}
+
+            {/* Clean Free Suite Summary Strip */}
+            <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-blue-200/80 bg-gradient-to-r from-blue-600 to-sky-600 px-5 py-4 text-white shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-blue-800/60 dark:from-blue-700 dark:to-sky-700">
+              <div className="flex items-start gap-3 sm:items-center">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15">
+                  <Sparkles className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-base font-bold leading-tight">
+                    {lang === 'bn' ? 'সব ১০টি টুল সম্পূর্ণ ফ্রি' : 'All 10 tools, free'}
+                  </p>
+                  <p className="mt-0.5 text-xs text-blue-50/95 sm:text-sm">
+                    {lang === 'bn'
+                      ? 'ছবি, PDF, QR, ইনভয়েস ও ক্যালকুলেটর—সরাসরি আপনার ব্রাউজারে।'
+                      : 'Photo, PDF, QR, Invoice & daily calculators—right inside your browser.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => scrollToSection('workspace')}
+                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-4 py-2 text-xs font-bold text-blue-700 shadow-xs transition-colors hover:bg-blue-50"
+              >
+                <span>{lang === 'bn' ? 'ওয়ার্কস্পেস খুলুন' : 'Launch Workspace'}</span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </section>
+
+          {/* Tidy Labelled Smartlink Sponsored Banner */}
+          <section
+            aria-label="Sponsored"
+            className="mx-auto max-w-7xl px-2.5 pt-2.5 sm:px-6 lg:px-8 xl:px-2 2xl:px-4"
+          >
+            <div className="smartlink-card flex flex-col items-start justify-between gap-3 rounded-2xl border border-amber-200/90 bg-amber-50/70 px-4 py-3 sm:flex-row sm:items-center dark:border-amber-900/60 dark:bg-amber-950/25">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-amber-950 dark:text-amber-100">
+                <span className="inline-flex shrink-0 items-center rounded-md border border-amber-300/80 bg-amber-100 px-2 py-0.5 text-[10px] font-bold tracking-wider text-amber-800 uppercase dark:border-amber-700/70 dark:bg-amber-900/60 dark:text-amber-200">
+                  Sponsored
+                </span>
+                <span className="leading-snug text-amber-900/90 dark:text-amber-200/90">
+                  {lang === 'bn'
+                    ? 'স্পনসরড: প্রথম ক্লিকে প্রতি সেশনে একবার একটি অফার খুলতে পারে।'
+                    : 'First click may open a partner offer once per session.'}
+                </span>
+              </div>
+              <a
+                href="https://asiafilm.org/4/296b8abc121d3150c38de41e5bea7b25"
+                target="_blank"
+                rel="sponsored noopener"
+                className="inline-flex min-h-[40px] w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-amber-700 sm:w-auto dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400"
+              >
+                <span>{lang === 'bn' ? 'স্পনসরড অফার দেখুন' : 'View Sponsored Offer'}</span>
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
+          </section>
+
+          {/* Unified Utility Workbench */}
         <UtilityWorkspace
           lang={lang}
           onLangChange={setLang}
@@ -583,83 +1010,117 @@ function useSmartlinkPopunder() { useEffect(() => {const KEY = 'kitflow_smartlin
         </div>
       </footer>
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Single Mobile Bottom Navigation Bar (Home · Tools · Search · Photo · Menu) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-40 grid h-14 grid-cols-5 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden dark:border-slate-800 dark:bg-[#0B111E]/95"
+        className="kf-bottom-safe fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-slate-200/90 bg-white/95 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] backdrop-blur-md md:hidden dark:border-slate-800 dark:bg-[#0B111E]/95 dark:shadow-[0_-4px_20px_rgba(0,0,0,0.35)]"
       >
         <button
           type="button"
-          onClick={() => openTool('image')}
-          className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-            activeTool === 'image'
+          onClick={() => {
+            setActiveMobileTab('home');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
+            activeMobileTab === 'home'
               ? 'text-blue-700 dark:text-blue-400'
-              : 'text-slate-600 dark:text-slate-400'
+              : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
           }`}
         >
-          {activeTool === 'image' && (
-            <span className="absolute top-0 h-0.5 w-6 rounded-full bg-blue-600 dark:bg-blue-400" />
+          {activeMobileTab === 'home' && (
+            <span className="absolute top-0 h-[3px] w-7 rounded-b-full bg-blue-600 dark:bg-blue-400" />
           )}
-          <ImageIcon className="h-4 w-4" />
+          <Home className="h-[21px] w-[21px]" strokeWidth={activeMobileTab === 'home' ? 2.2 : 1.8} />
+          <span className="max-w-[64px] truncate">{lang === 'bn' ? 'হোম' : 'Home'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveMobileTab('tools');
+            scrollToSection('home-tools');
+          }}
+          className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
+            activeMobileTab === 'tools'
+              ? 'text-blue-700 dark:text-blue-400'
+              : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+          }`}
+        >
+          {activeMobileTab === 'tools' && (
+            <span className="absolute top-0 h-[3px] w-7 rounded-b-full bg-blue-600 dark:bg-blue-400" />
+          )}
+          <LayoutGrid
+            className="h-[21px] w-[21px]"
+            strokeWidth={activeMobileTab === 'tools' ? 2.2 : 1.8}
+          />
+          <span className="max-w-[64px] truncate">{lang === 'bn' ? 'টুলস' : 'Tools'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveMobileTab('search');
+            setCommandOpen(true);
+          }}
+          className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
+            commandOpen || activeMobileTab === 'search'
+              ? 'text-blue-700 dark:text-blue-400'
+              : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+          }`}
+        >
+          {(commandOpen || activeMobileTab === 'search') && (
+            <span className="absolute top-0 h-[3px] w-7 rounded-b-full bg-blue-600 dark:bg-blue-400" />
+          )}
+          <Search
+            className="h-[21px] w-[21px]"
+            strokeWidth={commandOpen || activeMobileTab === 'search' ? 2.2 : 1.8}
+          />
+          <span className="max-w-[64px] truncate">{lang === 'bn' ? 'খুঁজুন' : 'Search'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveMobileTab('photo');
+            openTool('image');
+          }}
+          className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
+            activeMobileTab === 'photo'
+              ? 'text-blue-700 dark:text-blue-400'
+              : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+          }`}
+        >
+          {activeMobileTab === 'photo' && (
+            <span className="absolute top-0 h-[3px] w-7 rounded-b-full bg-blue-600 dark:bg-blue-400" />
+          )}
+          <ImageIcon
+            className="h-[21px] w-[21px]"
+            strokeWidth={activeMobileTab === 'photo' ? 2.2 : 1.8}
+          />
           <span className="max-w-[64px] truncate">{lang === 'bn' ? 'ছবি' : 'Photo'}</span>
         </button>
+
         <button
           type="button"
-          onClick={() => openTool('pdf')}
-          className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-            activeTool === 'pdf'
-              ? 'text-blue-700 dark:text-blue-400'
-              : 'text-slate-600 dark:text-slate-400'
-          }`}
-        >
-          {activeTool === 'pdf' && (
-            <span className="absolute top-0 h-0.5 w-6 rounded-full bg-blue-600 dark:bg-blue-400" />
-          )}
-          <FileText className="h-4 w-4" />
-          <span className="max-w-[64px] truncate">PDF</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => openTool('qr')}
-          className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-            activeTool === 'qr'
-              ? 'text-blue-700 dark:text-blue-400'
-              : 'text-slate-600 dark:text-slate-400'
-          }`}
-        >
-          {activeTool === 'qr' && (
-            <span className="absolute top-0 h-0.5 w-6 rounded-full bg-blue-600 dark:bg-blue-400" />
-          )}
-          <QrCode className="h-4 w-4" />
-          <span className="max-w-[64px] truncate">QR</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => openTool('age-calculator')}
-          className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-            activeTool === 'age-calculator'
-              ? 'text-blue-700 dark:text-blue-400'
-              : 'text-slate-600 dark:text-slate-400'
-          }`}
-        >
-          {activeTool === 'age-calculator' && (
-            <span className="absolute top-0 h-0.5 w-6 rounded-full bg-blue-600 dark:bg-blue-400" />
-          )}
-          <Cake className="h-4 w-4" />
-          <span className="max-w-[64px] truncate">{lang === 'bn' ? 'বয়স' : 'Age'}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileDrawerOpen(true)}
+          onClick={() => {
+            setActiveMobileTab('menu');
+            setMobileDrawerOpen(true);
+          }}
           aria-expanded={mobileDrawerOpen}
-          className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
-            mobileDrawerOpen
+          className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
+            mobileDrawerOpen || activeMobileTab === 'menu'
               ? 'text-blue-700 dark:text-blue-400'
-              : 'text-slate-800 dark:text-slate-200'
+              : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
           }`}
         >
-          <Menu className="h-4 w-4" />
-          <span className="max-w-[64px] truncate">{lang === 'bn' ? 'সব মেনু' : 'Menu'}</span>
+          {(mobileDrawerOpen || activeMobileTab === 'menu') && (
+            <span className="absolute top-0 h-[3px] w-7 rounded-b-full bg-blue-600 dark:bg-blue-400" />
+          )}
+          <Menu
+            className="h-[21px] w-[21px]"
+            strokeWidth={mobileDrawerOpen || activeMobileTab === 'menu' ? 2.2 : 1.8}
+          />
+          <span className="max-w-[64px] truncate">{lang === 'bn' ? 'মেনু' : 'Menu'}</span>
         </button>
       </nav>
 
@@ -673,7 +1134,7 @@ function useSmartlinkPopunder() { useEffect(() => {const KEY = 'kitflow_smartlin
           onClick={() => setCommandOpen(false)}
         >
           <div
-            className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            className="kf-modal-panel w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-2.5 border-b border-slate-200 px-4 py-3 dark:border-slate-800">

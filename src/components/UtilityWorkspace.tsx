@@ -551,14 +551,8 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
             <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
               <span className="font-semibold text-slate-700 dark:text-slate-300">KitFlow</span>
               <span aria-hidden="true">/</span>
-              <span className="hidden sm:inline">
-                {lang === 'bn' ? currentToolDef.categoryBn : currentToolDef.categoryEn}
-              </span>
-              <span aria-hidden="true" className="hidden sm:inline">
-                /
-              </span>
               <span className="truncate font-semibold text-blue-700 dark:text-blue-400">
-                {lang === 'bn' ? currentToolDef.titleBn : currentToolDef.titleEn}
+                {lang === 'bn' ? currentToolDef.categoryBn : currentToolDef.categoryEn}
               </span>
             </div>
             <h2 className="mt-0.5 truncate text-base font-bold tracking-tight text-slate-900 sm:text-lg dark:text-white">
@@ -621,7 +615,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
             onClick={onCloseMobileDrawer}
             className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
           />
-          <aside className="relative z-[91] flex h-full shadow-2xl w-[312px] max-w-[86vw] flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0B111E]">
+          <aside className="kf-drawer-panel relative z-[91] flex h-full w-[312px] max-w-[86vw] flex-col border-r border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#0B111E]">
             <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/90 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
               <div className="flex items-center gap-2">
                 <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 text-white">
@@ -719,42 +713,74 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* Pre-Download Sponsor Modal (Only when enabled in Admin Panel) */}
+      {/* Pre-Download Sponsor Modal (preserves real 300x250 + native ads) */}
       {pendingBlobDownload && (
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          aria-label={tModal.title}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-xs sm:p-4"
         >
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">{tModal.title}</h3>
+          <div className="kf-modal-panel max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-slate-900 sm:text-lg dark:text-white">
+                  {tModal.title}
+                </h3>
+                <p className="mt-0.5 truncate font-mono text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                  {pendingBlobDownload.label}
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setPendingBlobDownload(null)}
                 aria-label={tModal.cancel}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              {pendingBlobDownload.label}
-            </p>
 
-            <div className="mt-4">
-              <div className="flex flex-col items-center"><span className="mb-1 text-[10px] font-bold tracking-widest">SPONSORED</span><iframe title="Sponsored" src="/ads/incontent-300x250.html" width={300} height={250} loading="eager" sandbox="allow-scripts allow-same-origin allow-popups allow-forms" className="max-w-full border-0" /><iframe title="Sponsored Native" src="/ads/native.html" width={468} height={180} loading="eager" sandbox="allow-scripts allow-same-origin allow-popups allow-forms" className="mt-2 max-w-full border-0" /> </div> 
+            <div className="mt-4 overflow-hidden rounded-xl border border-slate-200/90 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-950/50">
+              <div className="border-b border-slate-200/70 bg-slate-100/80 px-3 py-1 text-center text-[10px] font-semibold tracking-wider text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-400">
+                SPONSORED
+              </div>
+              <div className="flex flex-col items-center gap-2.5 p-2.5 sm:p-3">
+                <div className="flex w-full justify-center overflow-hidden rounded-lg bg-white dark:bg-slate-900">
+                  <iframe
+                    title="Sponsored"
+                    src="/ads/incontent-300x250.html"
+                    width={300}
+                    height={250}
+                    loading="eager"
+                    sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
+                    scrolling="no"
+                    className="block max-w-full border-0 bg-transparent"
+                  />
+                </div>
+                <div className="flex w-full justify-center overflow-hidden rounded-lg border border-slate-200/60 bg-white dark:border-slate-800 dark:bg-slate-900">
+                  <iframe
+                    title="Sponsored Native"
+                    src="/ads/native.html"
+                    width={468}
+                    height={180}
+                    loading="eager"
+                    sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
+                    className="block h-[180px] w-full max-w-[468px] border-0 bg-transparent"
+                  />
+                </div>
+              </div>
             </div>
 
-            <div className="mt-5 flex items-center justify-between gap-3">
-              <p className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-300">
+            <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+              <p className="text-center font-mono text-xs tabular-nums text-slate-600 sm:text-left dark:text-slate-300">
                 {countdown > 0 ? `${tModal.waitMessage} ${countdown}s` : tModal.readyMessage}
               </p>
-              <div className="flex items-center gap-2">
+              <div className="flex w-full items-center gap-2 sm:w-auto">
                 <button
                   type="button"
                   onClick={() => setPendingBlobDownload(null)}
-                  className="min-h-[40px] rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  className="inline-flex min-h-[42px] flex-1 items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:flex-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
                 >
                   {tModal.cancel}
                 </button>
@@ -766,9 +792,9 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
                     setPendingBlobDownload(null);
                     executeBlobDownload(dl.blob, dl.filename);
                   }}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-55 sm:flex-none"
                 >
-                  <Download className="h-3.5 w-3.5" />
+                  <Download className="h-3.5 w-3.5 shrink-0" />
                   <span>{tModal.downloadNow}</span>
                 </button>
               </div>
