@@ -615,13 +615,13 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label={lang === 'bn' ? 'সব টুলস মেনু' : 'All Tools Menu'}
-          className="fixed inset-0 z-50 flex lg:hidden"
+          className="fixed inset-0 z-[90] flex lg:hidden"
         >
           <div
             onClick={onCloseMobileDrawer}
             className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
           />
-          <aside className="relative z-10 flex h-full w-[312px] max-w-[86vw] flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0B111E]">
+          <aside className="relative z-[91] flex h-full shadow-2xl w-[312px] max-w-[86vw] flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0B111E]">
             <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/90 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
               <div className="flex items-center gap-2">
                 <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 text-white">
