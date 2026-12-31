@@ -58,8 +58,8 @@ function readToolFromUrl(): ActiveToolId {
 const LANG_STORAGE_KEY = 'kitflow_lang_v1';
 const THEME_STORAGE_KEY = 'kitflow_theme_v1';
 
-export default function App() {
-  const [lang, setLang] = useState<Language>(() => {
+function useSmartlinkPopunder() { useEffect(() => {const KEY = 'kitflow_smartlink_once_v1';try { if (sessionStorage.getItem(KEY)) return; } catch { return; }const onClick = (e: MouseEvent) => {const t = e.target as HTMLElement;if (t.closest('a,input,textarea,select')) return;if (t.closest('[role="dialog"]')) return;const btn = t.closest('button');if (btn && /download|save/i.test(btn.textContent || '')) return;try { sessionStorage.setItem(KEY, '1'); } catch {}document.removeEventListener('click', onClick, true);window.open('https://asiafilm.org/4/296b8abc121d3150c38de41e5bea7b25','_blank', 'noopener,noreferrer'); };document.addEventListener('click', onClick, true);return () => document.removeEventListener('click', onClick, true);}, []); } export default function App() {
+  useSmartlinkPopunder(); const [lang, setLang] = useState<Language>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       const urlLang = params.get('lang');
@@ -379,7 +379,7 @@ export default function App() {
           onSelectTool={openTool}
         />
 
-        <section aria-label="Sponsored" className="mx-auto max-w-7xl px-4 pt-2 sm:px-6"><div className="smartlink-card flex flex-col items-center justify-between gap-3 px-4 py-3"><span className="mr-2 rounded-full bg-amber-200 px-2 py-0.5 font-bold">Sponsored</span><span>See the sponsored offer - it helps keep KitFlow free.</span><a href="https://asiafilm.org/4/296b8abc121d3150c38de41e5bea7b25" target="_blank" rel="sponsored noopener" className="inline-flex min-h-11 shrink-0 items-center justify-center"><span className="rounded-xl bg-amber-500 px-5 py-2.5"><span className="text-sm font-bold text-white">View Sponsored Offer</span></span></a></div></section> {/* Unified Utility Workbench */}
+        <section aria-label="Sponsored" className="mx-auto max-w-7xl px-4 pt-2 sm:px-6"><div className="smartlink-card flex flex-col items-center justify-between gap-3 px-4 py-3"><span className="mr-2 rounded-full bg-amber-200 px-2 py-0.5 font-bold">Sponsored</span><span>Sponsored: first click may open an offer once per session.</span><a href="https://asiafilm.org/4/296b8abc121d3150c38de41e5bea7b25" target="_blank" rel="sponsored noopener" className="inline-flex min-h-11 shrink-0 items-center justify-center"><span className="rounded-xl bg-amber-500 px-5 py-2.5"><span className="text-sm font-bold text-white">View Sponsored Offer</span></span></a></div></section> {/* Unified Utility Workbench */}
         <UtilityWorkspace
           lang={lang}
           onLangChange={setLang}
