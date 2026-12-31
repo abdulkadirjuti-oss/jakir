@@ -743,7 +743,7 @@ export const UtilityWorkspace: React.FC<UtilityWorkspaceProps> = ({
             </p>
 
             <div className="mt-4">
-              <div className="flex flex-col items-center"><span className="mb-1 text-[10px] font-bold tracking-widest">SPONSORED</span><iframe title="Sponsored" src="/ads/incontent-300x250.html" width={300} height={250} loading="eager" sandbox="allow-scripts allow-same-origin allow-popups" className="max-w-full border-0" /></div> 
+              <div className="flex flex-col items-center"><span className="mb-1 text-[10px] font-bold tracking-widest">SPONSORED</span><iframe title="Sponsored" src="/ads/incontent-300x250.html" width={300} height={250} loading="eager" sandbox="allow-scripts allow-same-origin allow-popups allow-forms" className="max-w-full border-0" /><iframe title="Sponsored Native" src="/ads/native.html" width={468} height={180} loading="eager" sandbox="allow-scripts allow-same-origin allow-popups allow-forms" className="mt-2 max-w-full border-0" /> </div> 
             </div>
 
             <div className="mt-5 flex items-center justify-between gap-3">
